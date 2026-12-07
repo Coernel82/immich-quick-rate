@@ -1,0 +1,206 @@
+"""Filters: validation of the user's choices and translation into Immich's search filter (``POST /search/metadata``).
+
+The choices ("criteria") are a small dict, see ``DEFAULTS``. Everything that Immich can filter itself is sent to Immich
+(Immich 3.2 or newer, the ``filter`` object of the search API); the rating status is evaluated by the app, because a
+rating changes while you work and the photo must not vanish from the folder the moment it is rated.
+"""
+import re
+from datetime import date, datetime, timedelta
+
+from .immich import AppError, UUID_RE, like_escape
+
+MEDIA = ("photo", "video", "both")
+STATUSES = ("unrated", "all", "1", "2", "3", "4", "5", "rejected")
+MB = 1024 * 1024
+MAX_ITEMS = 100
+
+DEFAULTS = {
+    "media": "photo",          # photo | video | both  (default = what the app always did: photos only)
+    "status": "unrated",       # unrated | all | 1..5 | rejected  (default = the classic "next unrated photo")
+    "size_min": None,          # megabytes
+    "size_max": None,
+    "date_from": "",           # YYYY-MM-DD, capture time (UTC)
+    "date_to": "",
+    "make": "", "model": "", "country": "", "city": "",
+    "people": [], "albums": [], "tags": [],     # [{id, name, u: [user ids whose library knows it]}]
+    "favorite": False,
+    "name": "",                # file name contains ...
+}
+
+# Criteria that need a search in Immich (without any of them the folder view alone is enough)
+_SEARCH_KEYS = ("size_min", "size_max", "date_from", "date_to", "make", "model", "country", "city",
+                "people", "albums", "tags", "favorite", "name")
+
+
+def bad(msg):
+    return AppError(400, msg, "bad_request")
+
+
+def _text(d, key, limit=200, strip=True):
+    v = d.get(key, "")
+    if v is None:
+        return ""
+    if not isinstance(v, str):
+        raise bad(f"{key} must be a string")
+    v = v.strip() if strip or not v.strip() else v     # values copied from Immich's suggestions are kept as they are
+    if len(v) > limit:
+        raise bad(f"{key} is too long")
+    return v
+
+
+def _size(d, key):
+    v = d.get(key)
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not 0 <= v <= 10_000_000:
+        raise bad(f"{key} must be a number of megabytes")
+    return v
+
+
+def _day(d, key):
+    v = _text(d, key, 10)
+    if not v:
+        return ""
+    try:
+        datetime.strptime(v, "%Y-%m-%d")
+    except ValueError:
+        raise bad(f"{key} must look like 2024-06-30")
+    return v
+
+
+def _items(d, key):
+    raw = d.get(key) or []
+    if not isinstance(raw, list) or len(raw) > MAX_ITEMS:
+        raise bad(f"{key} must be a list of at most {MAX_ITEMS} entries")
+    out, seen = [], set()
+    for x in raw:
+        if not isinstance(x, dict) or not isinstance(x.get("id"), str) or not UUID_RE.match(x["id"]):
+            raise bad(f"{key}: entries need a valid id")
+        if x["id"] in seen:
+            continue
+        seen.add(x["id"])
+        users = x.get("u") or []
+        if not isinstance(users, list) or len(users) > 50 or not all(isinstance(u, str) and UUID_RE.match(u) for u in users):
+            raise bad(f"{key}: invalid user list")
+        name = x.get("name")
+        out.append({"id": x["id"], "name": name[:200] if isinstance(name, str) else "", "u": list(users)})
+    return out
+
+
+def normalize(d):
+    """Validated copy of the criteria with all keys present (unknown keys are ignored); raises AppError 400."""
+    if not isinstance(d, dict):
+        raise bad("filters must be an object")
+    f = {k: (list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
+    media = d.get("media", f["media"])
+    if media not in MEDIA:
+        raise bad("media must be photo, video or both")
+    status = str(d.get("status", f["status"]))
+    if status not in STATUSES:
+        raise bad("status must be one of: " + ", ".join(STATUSES))
+    f["media"], f["status"] = media, status
+    f["size_min"], f["size_max"] = _size(d, "size_min"), _size(d, "size_max")
+    if f["size_min"] is not None and f["size_max"] is not None and f["size_min"] > f["size_max"]:
+        raise bad("size_min must not be larger than size_max")
+    f["date_from"], f["date_to"] = _day(d, "date_from"), _day(d, "date_to")
+    if f["date_from"] and f["date_to"] and f["date_from"] > f["date_to"]:
+        raise bad("date_from must not be after date_to")
+    for k in ("make", "model", "country", "city"):         # exact values (EXIF texts can end in a blank)
+        f[k] = _text(d, k, strip=False)
+    f["name"] = _text(d, "name")
+    for k in ("people", "albums", "tags"):
+        f[k] = _items(d, k)
+    fav = d.get("favorite", False)
+    if not isinstance(fav, bool):
+        raise bad("favorite must be true or false")
+    f["favorite"] = fav
+    return f
+
+
+def is_default(f):
+    return f == DEFAULTS
+
+
+def needs_search(f):
+    """True if matching photos must be looked up with Immich's search (otherwise the folder view is enough)."""
+    return f["media"] == "video" or f["status"] not in ("unrated", "all") or any(f[k] for k in _SEARCH_KEYS)
+
+
+def types(f):
+    return {"photo": ["IMAGE"], "video": ["VIDEO"], "both": ["IMAGE", "VIDEO"]}[f["media"]]
+
+
+def status_ok(status, rating):
+    """Does a photo with this rating belong to the status choice?"""
+    if status == "unrated":
+        return rating is None
+    if status == "all":
+        return True
+    if status == "rejected":
+        return rating is not None and rating < 0
+    return rating == int(status)
+
+
+def uses_rating_query(f):
+    """Status 1-5 / rejected are asked from Immich directly (a small set); unrated / all need all photos
+    of the other criteria, so the app can show 'x of y rated'."""
+    return f["status"] not in ("unrated", "all")
+
+
+def build_filter(f, uid):
+    """Immich ``SearchFilter`` for one user, or None if this user cannot have matches
+    (a chosen person / album / tag is unknown to the user)."""
+    flt = {"visibility": {"eq": "timeline"}, "trashedAt": {"eq": None}}
+    t = types(f)
+    flt["type"] = {"eq": t[0]} if len(t) == 1 else {"in": t}
+    if f["status"] == "rejected":
+        flt["rating"] = {"eq": -1}
+    elif f["status"].isdigit():
+        flt["rating"] = {"eq": int(f["status"])}
+    size = {}
+    if f["size_min"] is not None:
+        size["gte"] = int(f["size_min"] * MB)
+    if f["size_max"] is not None:
+        size["lte"] = int(f["size_max"] * MB)
+    if size:
+        flt["fileSizeInBytes"] = size
+    taken = {}
+    if f["date_from"]:
+        taken["gte"] = f["date_from"] + "T00:00:00.000Z"
+    if f["date_to"]:
+        nxt = date.fromisoformat(f["date_to"]) + timedelta(days=1)
+        taken["lt"] = nxt.isoformat() + "T00:00:00.000Z"
+    if taken:
+        flt["takenAt"] = taken
+    for key in ("make", "model", "country", "city"):
+        if f[key]:
+            flt[key] = {"eq": f[key]}
+    if f["favorite"]:
+        flt["isFavorite"] = {"eq": True}
+    if f["name"]:
+        flt["originalFileName"] = {"like": "%" + like_escape(f["name"]) + "%"}
+    for key, field, mode in (("people", "personIds", "all"), ("albums", "albumIds", "any"), ("tags", "tagIds", "all")):
+        if f[key]:
+            ids = [x["id"] for x in f[key] if uid in x["u"]]
+            if not ids:
+                return None
+            flt[field] = {mode: ids}
+    return flt
+
+
+def folder_of(path):
+    """Directory part of an Immich ``originalPath``."""
+    return path.rsplit("/", 1)[0] if "/" in path else ""
+
+
+_DURATION = re.compile(r"^(\d+):(\d\d):(\d\d)(?:\.(\d+))?$")
+
+
+def duration_seconds(value):
+    """Immich reports a video's duration as milliseconds (newer) or as 'h:mm:ss.ffffff' text (older)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value / 1000) if value >= 0 else None
+    m = _DURATION.match(value or "") if isinstance(value, str) else None
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None

@@ -1,0 +1,82 @@
+# Immich Quick Rate (Kurzfassung auf Deutsch)
+
+Kleine Web-App zum **schnellen Durchbewerten der Fotos einer [Immich](https://immich.app)-Mediathek**, Ordner für Ordner:
+ein großes Foto in der Mitte, die Nachbarfotos des Ordners als Kontext, `1`–`5` drücken – und das nächste unbewertete
+Foto ist da. Nur Python-Standardbibliothek, kein Build, keine externen Dienste.
+
+Ausführliche Anleitung (englisch): [README.md](README.md). Quelltext und Meldungen: <https://github.com/Coernel82/immich-quick-rate>.
+
+> **Nicht mit Immich verbunden.** Immich Quick Rate ist ein unabhängiges Gemeinschaftswerkzeug und steht in keiner Verbindung
+> zum Immich-Projekt, wird nicht von ihm unterstützt oder empfohlen. *Immich* ist eine Marke der jeweiligen Inhaber; der Name
+> nennt hier nur, womit das Werkzeug arbeitet. Das Symbol (ein Bewertungsstern in fünf Farben) ist eine eigene Zeichnung, nicht das Immich-Logo.
+
+## Schnellstart (Docker Compose)
+
+1. Dateien holen (`git clone https://github.com/Coernel82/immich-quick-rate`), `docker-compose.yml` anpassen (`IMMICH_URL`, Netzwerkname), dann `docker compose up -d --build`.
+2. <http://localhost:2290> öffnen. Die Anmeldeseite erklärt Schritt für Schritt, wie jede Person ihren **eigenen API-Schlüssel**
+   in Immich anlegt (*Kontoeinstellungen → API-Schlüssel → Neuer API-Schlüssel*) und mit welchen Berechtigungen. Schlüssel einfügen,
+   bewerten. Sprache: `APP_LANG=de` oder automatisch nach Browser (Links „EN/DE“ in der App).
+
+Der Betreiber legt **kein Passwort und keinen Schlüssel** fest, nur den Ort von Immich: `IMMICH_URL`, optional `IMMICH_PUBLIC_URL`
+(Adresse von Immich, wie der Browser sie erreicht; nur für den Link zur Schlüsselseite auf der Anmeldeseite).
+
+Ohne Docker: `cp .env.example .env`, ausfüllen, `python3 server.py --config .env`. Demo ohne Immich:
+`python3 server.py --demo` (anmelden mit dem Schlüssel `demo-alex`, `demo-sam` oder `demo-limited`).
+
+## Berechtigungen des API-Schlüssels
+
+Jede Person legt ihren Schlüssel mit genau diesen Berechtigungen an (`all` geht auch, ist aber weit mehr als nötig). Die App prüft sie
+bei der Anmeldung und nennt fehlende beim Namen.
+
+<!-- permissions:begin -->
+`user.read`, `folder.read`, `asset.view`, `asset.update`, `asset.statistics`, `stack.read`, `asset.read`, `person.read`,
+`album.read`, `tag.read`
+<!-- permissions:end -->
+
+Rechte zum Löschen, Herunterladen oder Verwalten sind nicht nötig. Den Schlüssel kann man in Immich jederzeit widerrufen.
+
+## Bedienung
+
+`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
+„Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
+`F` Filter · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Übersicht aller Tastenkürzel.
+Am Desktop ist die Fotospalte so breit, wie das aktuelle Foto sie braucht (ein Hochformat-Handyfoto bekommt eine schmale), und so viele Nachbar-Vorschaubilder wie passen füllen die übrige Fensterbreite links und rechts (mehrere Spalten und Zeilen, in Leserichtung: das vorherige Foto direkt links neben dem großen, das nächste direkt rechts; die Anzahl passt sich Fenstergröße und Foto-Format an), am Handy sind es drei pro Seite. Am Anfang/Ende eines Ordners zeigen die Nachbarfotos den vorigen/nächsten Ordner (mit Ordnernamen), auch bei Ein-Foto-Ordnern;
+unter einem Filter erscheinen nicht passende Nachbarn abgedimmt. Die Oberfläche folgt dem System (dunkel/hell), umschaltbar im Menü. Mehrere Konten: über das Menü („Weiteres Konto hinzufügen“) lassen sich weitere Immich-Konten (jeweils mit eigenem Schlüssel) in dieselbe
+Sitzung aufnehmen; oben wählt man, wessen Fotos drankommen (Bewerten geht in Immich nur für eigene Fotos, geschrieben wird mit dem Schlüssel des Besitzers).
+
+## Filter
+
+Der Knopf **Filter** (oder `F`) öffnet ein Panel; aktive Filter erscheinen als kurze Chips im Kopf (einzeln mit × entfernbar,
+„Alle zurücksetzen“). Die Auswahl wird in Ihrer Sitzung auf dem Server gespeichert. Filter: Medientyp (Fotos / Videos / beides), Bewertung
+(nur unbewertete = Standard / alle / genau 1–5 Sterne / abgelehnt), Dateigröße von–bis in MB mit Schnellwahl
+(< 1 MB, > 10 MB, > 100 MB), Aufnahmedatum von–bis, Kamera (Hersteller/Modell) und Ort (Land/Stadt) aus Immichs Suchvorschlägen,
+Personen, Alben, Tags (Mehrfachauswahl), nur Favoriten, Dateiname enthält …
+
+Alles erledigt Immichs eigene Suche (`POST /search/metadata`, Dateigröße über `fileSizeInBytes`); die App holt die Treffer je
+gewähltem Benutzer einmal (mit dessen Schlüssel, gecacht) und gruppiert sie nach Ordner. „Nächstes Bild“, Überspringen und
+Pfeiltasten besuchen nur Treffer; die Nachbarbilder bleiben der volle Ordnerkontext (nicht passende leicht abgedimmt). Die
+Ordnersuche zeigt nur Ordner mit Treffern (mit Anzahl), der Fortschritt bezieht sich auf die gefilterte Menge. Filter brauchen
+**Immich 3.2 oder neuer**.
+
+## Videos
+
+Videos lassen sich in der App abspielen und bewerten. `K` oder ein Klick startet die Wiedergabe (nie automatisch, also kein
+unerwarteter Ton); die Leertaste bleibt „Überspringen“, `←` `→` blättern weiter, `J`/`L` spulen 10 Sekunden. Beim Bewerten oder
+Weiterblättern wird das Video gestoppt und die Verbindung geschlossen. Der Server reicht Immichs transkodierte Fassung
+(`GET /assets/{id}/video/playback`) mit dem Schlüssel des Besitzers in Blöcken und mit Range-Unterstützung durch (Spulen geht);
+nichts wird gespeichert. Nötiges Recht ist `asset.view` – das hat der Schlüssel ohnehin und wird beim Start geprüft.
+
+## Wichtig
+
+- Die Bewertung wird in Immich gespeichert (`PUT /assets/{id}`). Immich kann bei **externen Bibliotheken** zusätzlich eine
+  `.xmp`-Sidecar-Datei neben das Original schreiben (Sidecar-Job) – bitte vorher prüfen, ob das gewünscht ist.
+- Die App kann nichts löschen (keine Löschrechte nötig). Gelöscht wird später in Immich selbst.
+- **Sicherheit:** Jede Person meldet sich mit ihrem eigenen Immich-Schlüssel an. Der Schlüssel liegt **nur auf dem Server**
+  (`sessions.json` im Datenverzeichnis, Rechte 0600; der Browser bekommt nur ein signiertes Sitzungs-Cookie, 30 Tage), wird nie
+  protokolliert und beim Abmelden gelöscht; in Immich lässt er sich jederzeit widerrufen. Alles, was der Server zwischenspeichert,
+  ist je Immich-Benutzer getrennt; Fotos fremder Konten sind nicht erreichbar. Von außen nur hinter HTTPS-Reverse-Proxy
+  erreichbar machen; das Datenverzeichnis (mit den Schlüsseln) nicht in Backups. Bremse gegen Raten, CSRF-Schutz.
+  Details in [SECURITY.md](SECURITY.md).
+- Getestet mit Immich 3.4.x. Weitere Grenzen: siehe „Known limits“ in der englischen README.
+
+Lizenz: [MIT](LICENSE). Nicht mit dem Immich-Projekt verbunden; *Immich* ist eine Marke der jeweiligen Inhaber.

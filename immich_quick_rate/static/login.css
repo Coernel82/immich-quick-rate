@@ -1,0 +1,20 @@
+body.login{display:flex;overflow:auto;padding:var(--s4)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s5) 28px 22px;width:min(560px,100%);margin:auto;
+  display:flex;flex-direction:column;gap:var(--s3);box-shadow:var(--shadow)}
+.card .brand{display:block;margin:0 auto -4px}
+.card h1{margin:0;font-size:var(--fs-xl);text-align:center}
+.card .tagline{margin:-6px 0 0;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
+.card .logintitle{margin:var(--s3) 0 0;font-size:var(--fs-lg);font-weight:600}
+.card .intro{margin:0;color:var(--muted);font-size:var(--fs-sm);line-height:1.5}
+.card .help{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-md);padding:var(--s4)}
+.card form{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s2)}
+.card label{color:var(--muted);font-size:var(--fs-sm)}
+.card input{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-md);color:var(--text);font-size:var(--fs);min-height:46px;padding:8px 12px;width:100%}
+.card input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.card .keyrow .btn{min-height:46px}
+.card form > .primary{min-height:46px;margin-top:var(--s2);font-size:var(--fs)}
+.card .msg{color:var(--danger);min-height:1.4em;margin:0;font-size:var(--fs-sm)}
+.card .langs{margin:0;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
+.langlink{text-decoration:none;padding:6px 8px}
+.langlink.current{color:var(--text);font-weight:600}
+@media (max-width:480px){.card{padding:var(--s4) var(--s4) var(--s3)}.card .help{padding:var(--s3)}}

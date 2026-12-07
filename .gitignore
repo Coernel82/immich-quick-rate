@@ -1,0 +1,29 @@
+# runtime data and secrets
+data/
+secrets/
+.env
+.env.*
+!.env.example
+*.csv
+state.json
+sessions.json
+sessions.json.tmp
+session.key
+
+# temporary files
+temp/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# private notes for Claude Code (local paths, hosts)
+CLAUDE.local.md
+
+# editor workspace file (local only)
+*.code-workspace

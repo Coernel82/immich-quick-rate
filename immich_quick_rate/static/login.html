@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex,nofollow">
+<title>Immich Quick Rate</title>
+<link rel="icon" type="image/svg+xml" href="{{BASE}}/static/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="{{BASE}}/static/favicon-32.png">
+<link rel="apple-touch-icon" href="{{BASE}}/static/apple-touch-icon.png">
+<script src="{{BASE}}/static/theme.js"></script>
+<link rel="stylesheet" href="{{BASE}}/static/app.css">
+<link rel="stylesheet" href="{{BASE}}/static/login.css">
+</head>
+<body class="login">
+<main class="card">
+  <img class="brand" src="{{BASE}}/static/favicon.svg" width="56" height="56" alt="">
+  <h1 data-i18n="app_title"></h1>
+  <p class="tagline" data-i18n="app_tagline"></p>
+  <h2 class="logintitle" data-i18n="login_title"></h2>
+  <p class="intro" id="intro" data-i18n="login_intro"></p>
+  <section id="howto" class="help"></section>
+  <form id="form" autocomplete="off">
+    <label for="key" data-i18n="key_label"></label>
+    <div class="keyrow">
+      <input id="key" name="immich-api-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus required aria-describedby="msg">
+      <button type="button" class="btn" id="toggleKey" aria-pressed="false"></button>
+    </div>
+    <div id="demoBox" class="demo" hidden><p class="demotext"></p><div class="demokeys"></div></div>
+    <button class="btn primary" type="submit" data-i18n="sign_in"></button>
+    <p id="msg" class="msg" role="alert"></p>
+  </form>
+  <p class="langs"><a href="?lang=en" class="langlink" data-lang="en">EN</a> <a href="?lang=de" class="langlink" data-lang="de">DE</a></p>
+</main>
+<script type="application/json" id="boot">{{BOOT}}</script>
+<script src="{{BASE}}/static/i18n.js"></script>
+<script src="{{BASE}}/static/login.js"></script>
+</body>
+</html>

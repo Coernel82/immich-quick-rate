@@ -1,0 +1,5 @@
+# keep LF line endings in the repository and in checkouts (Dockerfile, systemd unit, shebang scripts)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.webm binary

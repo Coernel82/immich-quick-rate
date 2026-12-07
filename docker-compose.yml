@@ -1,0 +1,44 @@
+# Example: add immich-quick-rate next to an existing Immich stack.
+#
+# Either paste the `immich-quick-rate` service into your Immich docker-compose.yml (then IMMICH_URL can point to
+# http://immich-server:2283 on the shared default network), or keep this file separate and attach it to the
+# network of the Immich stack (see the `networks` block at the bottom).
+#
+# Before starting:
+#   1. docker compose up -d --build        ->  http://localhost:2290
+#   2. Every user signs in with his own Immich API key (the login page explains how to create it).
+#      There is no shared password and no key in this file.
+
+services:
+  immich-quick-rate:
+    build: .                      # or: image: ghcr.io/coernel82/immich-quick-rate:latest (once an image is published)
+    container_name: immich-quick-rate
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2290:2290"     # only this machine; put a reverse proxy with HTTPS in front for remote access
+    environment:
+      IMMICH_URL: http://immich-server:2283
+      # IMMICH_PUBLIC_URL: https://immich.example.com   # optional: adds a link to Immich's API key page on the login page
+      APP_LANG: auto              # auto = browser language, English as fallback; or en / de
+      TZ: Europe/Berlin           # used for "rated today"
+      # BASE_PATH: /rate          # when served below a sub-path by a reverse proxy
+      # TRUST_PROXY: "true"       # behind a reverse proxy: take the client address from X-Forwarded-For
+    volumes:
+      - immich-quick-rate-data:/data    # ratings.csv (protocol), sessions.json (signed-in users' API keys!), session.key
+    read_only: true               # the app only writes to /data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - immich
+
+volumes:
+  immich-quick-rate-data:
+
+networks:
+  immich:
+    # When this file is NOT part of the Immich stack: join its network (name = <project>_default,
+    # check with `docker network ls`). When you paste the service into the Immich compose file, delete this
+    # block and the `networks:` key of the service.
+    external: true
+    name: immich_default

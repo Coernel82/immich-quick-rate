@@ -1,0 +1,38 @@
+# Example systemd unit. Adjust User, paths and the EnvironmentFile; then:
+#   sudo cp immich-quick-rate.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now immich-quick-rate
+# /etc/immich-quick-rate.env holds the settings (see .env.example; no keys or passwords in it). The data directory holds
+# sessions.json with the API keys of the signed-in users: keep it private and out of backups.
+# Make the env file readable only for the service user:
+#   sudo install -m 600 -o immich-quick-rate .env /etc/immich-quick-rate.env
+[Unit]
+Description=Immich Quick Rate (rate Immich photos)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=immich-quick-rate
+Group=immich-quick-rate
+WorkingDirectory=/opt/immich-quick-rate
+EnvironmentFile=/etc/immich-quick-rate.env
+Environment=DATA_DIR=/var/lib/immich-quick-rate
+StateDirectory=immich-quick-rate
+ExecStart=/usr/bin/python3 /opt/immich-quick-rate/server.py
+Restart=on-failure
+RestartSec=5
+
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/immich-quick-rate
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

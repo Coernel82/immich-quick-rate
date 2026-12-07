@@ -1,0 +1,984 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const S = {
+  folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
+  i: 0,
+  undo: [],            // {id,uid,path,old,new}
+  queue: [],           // pending saves {id,uid,path,rating,old}
+  error: null,         // {text, code}
+  locked: false,       // folder switch running: ignore keys
+  progress: {today: null, rated: null, total: null},
+  list: null,          // folder list
+  ahead: null,         // {for, answer} pre-fetched next folder
+  aheadRunning: null,
+  users: [],           // [{id, name, selected}] Immich users = owners of the photos
+  lay: null,           // desktop stage layout {midW, cols, rows, cap}
+  arFix: {},           // asset id -> shape measured from the loaded picture / video, where Immich's size was wrong (or missing)
+  applied: '',         // selection (ids, comma separated) the folders/images are currently loaded for
+  gen: 0,              // bumped on every selection change so stale look-ahead searches are dropped
+  filters: null,       // applied filter criteria (server side, see filters.py)
+  defaults: null,      // criteria without any filter
+  caps: {search: false, people: false, albums: false, tags: false},
+  draft: null          // criteria being edited in the filter panel
+};
+
+// ---------------------------------------------------------------- helpers
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const num = n => n == null ? '–' : Number(n).toLocaleString(LANG);
+function remember(k, v) {
+  try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); }
+  catch (e) { return null; }
+}
+const QUEUE_KEY = 'immich_quick_rate_queue';
+
+async function api(path, options) {
+  let r;
+  try { r = await fetch(BASE + path, options); }
+  catch (e) { const f = new Error(t('err_network', {detail: e.message})); f.code = 'network'; throw f; }
+  let j = null;
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (r.status === 401 && j && j.code === 'unauthorized') { location.href = BASE + '/login'; }
+  if (!r.ok) {
+    const code = (j && j.code) || ('http_' + r.status);
+    const f = new Error(errorText(code, (j && j.error) || ('HTTP ' + r.status)));
+    f.code = code;
+    throw f;
+  }
+  return j;
+}
+const post = (path, data) => api(path, {
+  method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'immich-quick-rate'}, body: JSON.stringify(data)
+});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let toastTimer = null;
+function toast(text, red, ms, html) {
+  const el = $('toast');
+  if (html) el.innerHTML = text; else el.textContent = text;
+  el.className = 'show' + (red ? ' red' : '') + (html ? ' rate' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = ''; }, ms || 2200);
+}
+function pathHtml(display) {
+  const parts = display.split('/').filter(Boolean);
+  if (!parts.length) return '';
+  const last = parts.pop();
+  return parts.map(p => '<span class="part">' + esc(p) + '</span><span class="sep">&rsaquo;</span>').join('') + '<span class="last">' + esc(last) + '</span>';
+}
+const lastPart = display => (display || '').split('/').filter(Boolean).pop() || '';
+const starsLabel = n => n === 1 ? t('star_1') : t('stars_n', {n});
+function dateText(s) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s || '');
+  if (!m) return s || '';
+  // localDateTime is the local time of capture labelled as UTC -> format with UTC fields, do not convert
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+  return d.toLocaleString(LANG, {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+}
+function starsHtml(r) {
+  if (r == null) return '';
+  if (r < 0) return '&#10005;';
+  return '&#9733;'.repeat(r) + '<span class="off">' + '&#9733;'.repeat(5 - r) + '</span>';
+}
+const imageUrl = (id, size, uid) => BASE + '/api/image/' + encodeURIComponent(id) + '?size=' + size + (uid ? '&u=' + encodeURIComponent(uid) : '');
+function fmtSize(b) {
+  if (b == null) return '';
+  if (b >= 1024 ** 3) return (b / 1024 ** 3).toLocaleString(LANG, {maximumFractionDigits: 1}) + ' GB';
+  if (b >= 1024 ** 2) return (b / 1024 ** 2).toLocaleString(LANG, {maximumFractionDigits: 1}) + ' MB';
+  return Math.max(1, Math.round(b / 1024)).toLocaleString(LANG) + ' KB';
+}
+function fmtDur(s) {
+  if (s == null) return '';
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = String(s % 60).padStart(2, '0');
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + q : m + ':' + q;
+}
+// A photo to work on: it matches the filters (m) and its rating fits the rating choice
+function statusOk(status, r) {
+  if (status === 'unrated') return r == null;
+  if (status === 'all') return true;
+  if (status === 'rejected') return r != null && r < 0;
+  return r === +status;
+}
+const isTarget = x => !!x && x.m !== false && statusOk(S.filters ? S.filters.status : 'unrated', x.rating);
+const filterActive = () => !!S.filters && JSON.stringify(S.filters) !== JSON.stringify(S.defaults);
+const ratingText = r => r == null ? t('unrated') : t('stars_n', {n: r});
+
+// ---------------------------------------------------------------- display
+const cur = () => S.folder && S.folder.images[S.i] || null;
+const PHONE = matchMedia('(max-width:760px)');
+PHONE.addEventListener('change', () => { if (!PHONE.matches) applyLayout(curAr()); if (S.folder) render(); });
+
+function render() {
+  const f = S.folder;
+  if (!f) return;
+  const imgs = f.images, c = imgs[S.i];
+  $('path').innerHTML = pathHtml(f.display); $('path').title = f.display;
+  const todo = imgs.filter(isTarget).length;
+  let pos;
+  if (!imgs.length) pos = esc(t('folder_empty'));
+  else if (!filterActive()) pos = t('pos', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>', state: esc(todo ? t('open_n', {n: todo}) : t('all_rated'))});
+  else pos = t('pos_f', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>', k: '<b>' + imgs.filter(x => x.m).length + '</b>',
+                         state: esc(todo ? t('state_hits', {n: todo}) : t('state_none'))}) + (c && !c.m ? ' · <b>' + esc(t('not_a_match')) + '</b>' : '');
+  $('pos').innerHTML = pos;
+  renderProgress();
+  const img = $('image');
+  if (c) {
+    if (img.dataset.id !== c.id) {
+      img.dataset.id = c.id;
+      $('frame').style.backgroundImage = 'url("' + imageUrl(c.id, 'thumbnail', c.uid) + '")';   // placeholder until the preview is there
+      img.style.visibility = 'hidden';
+      img.onload = () => {
+        if (img.dataset.id !== c.id) return;                  // a late event of a photo that is no longer shown
+        img.style.visibility = 'visible'; $('frame').style.backgroundImage = '';      // the placeholder has done its job
+        checkAr(c, img.naturalWidth, img.naturalHeight);
+      };
+      img.onerror = () => { if (img.dataset.id !== c.id) return; img.style.visibility = 'hidden'; toast(t('preview_failed', {name: c.name}), true); };
+      img.src = imageUrl(c.id, 'preview', c.uid);
+      stopVideo();
+    }
+    $('dname').textContent = c.name; $('dname').title = c.name;
+    $('ddate').textContent = dateText(c.date) + (c.size ? ' · ' + fmtSize(c.size) : '');
+    $('vbadge').textContent = c.video ? '▶ ' + t('video_badge') + (c.dur != null ? ' ' + fmtDur(c.dur) : '') : '';
+    $('frame').classList.toggle('dim', c.m === false);
+    const b = $('badge');
+    b.className = c.rating == null ? 'unrated' : ''; b.innerHTML = c.rating == null ? esc(t('unrated')) : starsHtml(c.rating);
+  } else {
+    stopVideo(); img.removeAttribute('src'); img.dataset.id = ''; $('frame').style.backgroundImage = '';
+    $('dname').textContent = ''; $('ddate').textContent = ''; $('badge').textContent = ''; $('badge').className = 'unrated';
+    $('vbadge').textContent = ''; $('frame').classList.remove('dim');
+  }
+  document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!c && c.rating === +k.dataset.r));
+  if (!PHONE.matches) applyLayout(arOf(c));
+  sides();
+  preload();
+  lookAhead();
+}
+// ---------------------------------------------------------------- video (streamed through the server with the owner's key; starts only on a click / K, never by itself)
+const player = $('player'), playBtn = $('playBtn');
+function stopVideo() {
+  if (player.getAttribute('src')) {
+    player.pause(); player.removeAttribute('src'); player.removeAttribute('poster'); player.load();   // closes the connection
+  }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});      // a double click on the video enters full screen
+  player.hidden = true;
+  const c = cur(); playBtn.hidden = !(c && c.video);
+}
+function startVideo() {
+  const c = cur();
+  if (!c || !c.video || S.locked) return;
+  player.poster = imageUrl(c.id, 'preview', c.uid);
+  player.src = BASE + '/api/video/' + encodeURIComponent(c.id) + (c.uid ? '?u=' + encodeURIComponent(c.uid) : '');
+  player.hidden = false; playBtn.hidden = true;
+  const p = player.play();
+  if (p && p.catch) p.catch(() => { if (player.getAttribute('src') && player.error) videoFailed(c); });
+}
+function videoFailed(c) { stopVideo(); toast(t('video_failed', {name: c.name}), true, 4000); }
+function toggleVideo() {
+  const c = cur();
+  if (!c || !c.video) return;
+  if (!player.getAttribute('src')) startVideo();
+  else if (player.paused) { const p = player.play(); if (p && p.catch) p.catch(() => {}); }
+  else player.pause();
+}
+function seekVideo(sec) { if (player.getAttribute('src') && !player.hidden) player.currentTime = Math.max(0, player.currentTime + sec); }
+playBtn.onclick = startVideo;
+player.addEventListener('loadedmetadata', () => checkAr(cur(), player.videoWidth, player.videoHeight));
+player.addEventListener('error', () => { const c = cur(); if (player.getAttribute('src') && c) videoFailed(c); });
+// Space (skip) and the arrow keys (browse) keep their meaning even while the player has the focus
+player.addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); });
+
+// Desktop: the photo stays in the middle, in a column as wide as the current photo needs (portrait: narrow, landscape: wide); the rest of
+// the window width goes to neighbour thumbnails in a grid on each side (as many as fit, in reading order: the left grid ends with -1,
+// the right grid starts with +1, both next to the photo). Phone: 3 on each side in the strip below the picture.
+// Beyond the ends of the folder the neighbours come from the folders before/after (S.folder.ctx, fetched separately, ctxN of them per side).
+const NB = {thumb: 160, sideMin: 104, midMin: 320, arMin: 0.6, arMax: 2.2, arFirst: 4 / 3, stretch: 1.12, max: 40, phone: 3};   // max = upper limit of /api/context
+const AR_PROBE = [NB.arMin, 0.75, 1, 4 / 3, 1.5, NB.arMax];     // shapes tried to find out how many neighbours this window can show at most
+let layoutTimer = 0;
+const arOf = c => c && (S.arFix[c.id] || c.ar) || null;       // shape of a photo: the measured one wins over what Immich said
+const curAr = () => arOf(cur());
+// Safety net: the loaded picture (or video) shows the real shape. If Immich's size was missing or off by more than 5% (e.g. not turned
+// by the orientation), lay out again once with the measured shape and remember it for this asset, so going back to it does not flip.
+function checkAr(c, w, h) {
+  if (!c || !w || !h) return;
+  const real = +(w / h).toFixed(4), used = arOf(c);
+  if (used && Math.abs(real / used - 1) <= 0.05) return;
+  S.arFix[c.id] = real;
+  if (!PHONE.matches && cur() && cur().id === c.id && applyLayout(real)) sides();
+}
+// Size of a thumbnail cell: from the stage height and a target width, never from the photo (switching portrait / landscape keeps the thumbs
+// the same size and only changes the number of columns). The photo column is as wide as the photo is at the frame height; what is left
+// over goes to the thumbnail columns, a rest smaller than a column to the photo column (= between photo and grid).
+function stageLayout(ar) {
+  const st = $('stage'), cs = getComputedStyle(st), px = v => parseFloat(v) || 0;
+  const W = st.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight), H = st.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  const gap = px(cs.columnGap), tg = px(getComputedStyle($('left')).columnGap);
+  const frameH = $('frame').clientHeight || H * 0.8;
+  const maxMid = Math.max(NB.midMin, W - 2 * gap - 2 * NB.sideMin);
+  const rows0 = Math.max(1, Math.round((H + tg) / (NB.thumb * 0.75 + tg)));
+  const cw0 = (H - (rows0 - 1) * tg) / rows0 * 4 / 3;               // 4:3 cells that fill the height exactly
+  const fit = a => {
+    a = Math.max(NB.arMin, Math.min(NB.arMax, a));
+    const sideW = (W - 2 * gap - Math.min(maxMid, Math.max(NB.midMin, frameH * a))) / 2;
+    let cols = Math.floor((sideW + tg) / (cw0 + tg)), rows = rows0, cw;
+    if (cols < 1) { cols = 1; cw = sideW; rows = Math.max(1, Math.floor((H + tg) / (cw * 0.75 + tg))); }   // narrow window: one column, as wide as it gets
+    else cw = Math.min((sideW - (cols - 1) * tg) / cols, cw0 * NB.stretch);
+    while (cols * rows > NB.max && rows > 1) rows--;
+    const side = cols * cw + (cols - 1) * tg;
+    return {cols, rows, cap: Math.min(NB.max, cols * rows), sideW: Math.round(side), midW: Math.round(W - 2 * gap - 2 * side)};
+  };
+  const L = fit(ar);
+  L.ar = ar;
+  L.maxCap = Math.max(...AR_PROBE.map(a => fit(a).cap));       // what the context request asks for: switching shapes never needs a new one
+  return L;
+}
+// ar: shape of the photo (unknown = keep the previous one; 4/3 for the very first photo)
+function applyLayout(ar) {
+  const L = stageLayout(ar || (S.lay && S.lay.ar) || NB.arFirst), st = $('stage');
+  st.style.setProperty('--side-w', L.sideW + 'px'); st.style.setProperty('--mid-w', L.midW + 'px');
+  st.style.setProperty('--cols', L.cols); st.style.setProperty('--rows', L.rows);
+  const changed = !S.lay || S.lay.cols !== L.cols || S.lay.rows !== L.rows;
+  S.lay = L;
+  return changed;
+}
+const capacity = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()), S.lay)).cap;          // thumbnails per side shown now
+const contextWanted = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()), S.lay)).maxCap;    // neighbours per side to ask the server for
+new ResizeObserver(() => {
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => { if (!PHONE.matches && applyLayout(curAr()) && S.folder) sides(); }, 100);
+}).observe($('stage'));
+function sides() {
+  const f = S.folder;
+  if (!f) return;
+  const n = capacity();
+  const range = k => Array.from({length: k}, (_, j) => j);
+  side('left', range(n).map(j => j - n));          // row by row, the last cell (bottom right) is -1
+  side('right', range(n).map(j => j + 1));         // the first cell (top left) is +1
+  wantContext(false, contextWanted());
+}
+function neighbour(d) {
+  const f = S.folder, k = S.i + d, n = f.images.length;
+  if (k >= 0 && k < n) return f.images[k];
+  const c = f.ctx;
+  if (!c) return null;
+  return (k < 0 ? c.before[c.before.length + k] : c.after[k - n]) || null;
+}
+function side(id, offsets) {
+  $(id).innerHTML = offsets.map(d => {
+    const x = neighbour(d);
+    if (!x) return '<span class="th empty"></span>';
+    const other = !!x.path;       // a photo of the previous / next folder
+    return '<button type="button" class="th' + (x.rating != null ? ' rated' : '') + (x.m === false ? ' dim' : '') + (other ? ' other' : '') + '" data-d="' + d + '" title="' +
+      esc(other ? x.name + ' – ' + t('other_folder', {name: x.display}) : x.name) + '">' +
+      '<img src="' + imageUrl(x.id, 'thumbnail', x.uid) + '" alt="" draggable="false">' + (x.video ? '<span class="vid">▶' + (x.dur != null ? ' ' + fmtDur(x.dur) : '') + '</span>' : '') +
+      (other ? '<span class="from">' + esc(lastPart(x.display)) + '</span>' : '') +
+      (x.rating != null ? '<span class="st">' + starsHtml(x.rating) + '</span>' : '') + '</button>';
+  }).join('');
+}
+// Ask the server for the neighbours beyond the folder ends - only when the grid needs more than was already asked for (ctxWant), or when forced (reload)
+function wantContext(force, n) {
+  const f = S.folder;
+  if (!f) return;
+  if (!force && n <= (f.ctxWant || 0)) return;
+  f.ctxWant = Math.max(n, f.ctxWant || 0, force ? f.ctxN || 0 : 0);       // remembered also while the request runs or after it failed: no retry loop
+  fetchContext(f.path, f.ctxWant);
+}
+async function fetchContext(path, n) {
+  try {
+    const c = await api('/api/context?path=' + encodeURIComponent(path) + '&n=' + n);
+    const f = S.folder;
+    if (f && f.path === path && n >= (f.ctxN || 0)) { f.ctx = c; f.ctxN = n; sides(); }      // a late answer with fewer photos must not replace a bigger one
+  } catch (e) { /* the neighbours simply stay inside the folder */ }
+}
+function renderProgress() {
+  const p = S.progress;
+  const known = p.today != null;
+  $('progressBox').hidden = !known;
+  if (!known) return;
+  $('progToday').innerHTML = t('today_n', {n: '<b>' + num(p.today) + '</b>'});
+  let sentence, pct = null;
+  if (p.mode === 'filtered' && p.total == null) {
+    $('progNums').innerHTML = t('prog_hits', {n: '<b>' + num(p.matching) + '</b>'});
+    sentence = t('progress_fn', {today: num(p.today), n: num(p.matching)});
+  } else {
+    const rated = (p.approx ? t('approx') + ' ' : '') + num(p.rated);
+    $('progNums').innerHTML = '<b>' + esc(rated) + '</b> / ' + num(p.total);
+    sentence = t(p.mode === 'filtered' ? 'progress_f' : 'progress', {today: num(p.today), rated, total: num(p.total)});
+    if (p.total) pct = Math.max(0, Math.min(100, 100 * p.rated / p.total));
+  }
+  const bar = $('progBar');
+  bar.hidden = pct == null;
+  if (pct != null) { $('progFill').style.width = pct.toFixed(1) + '%'; bar.setAttribute('aria-valuenow', Math.round(pct)); }
+  bar.setAttribute('aria-label', sentence);
+  $('progressBox').title = sentence + (p.approx ? ' (' + t('approx_title') + ')' : '');
+}
+function setProgress(f) {
+  S.progress = {today: f.today, rated: f.rated, total: f.total, approx: !!f.approx, mode: f.mode || '', matching: f.matching};
+}
+function preload() {   // fetch the next 2 unrated previews into the browser cache
+  let n = 0;
+  const imgs = S.folder.images;
+  for (let k = S.i + 1; k < imgs.length && n < 2; k++) {
+    if (isTarget(imgs[k])) { new Image().src = imageUrl(imgs[k].id, 'preview', imgs[k].uid); n++; }
+  }
+}
+// Folder end is near: search the next folder already so the switch is quick
+function lookAhead() {
+  const f = S.folder;
+  if (!f || S.aheadRunning || (S.ahead && S.ahead.for === f.path)) return;
+  if (f.images.slice(S.i + 1).filter(isTarget).length > 2) return;
+  S.aheadRunning = f.path;
+  const gen = S.gen;
+  findNext(f.path, false).then(a => { if (gen === S.gen) S.ahead = {for: f.path, answer: a}; }).catch(() => {}).finally(() => { S.aheadRunning = null; });
+}
+
+// ---------------------------------------------------------------- loading
+function overlayQueue(f) {
+  for (const q of S.queue) if (q.path === f.path) { const x = f.images.find(b => b.id === q.id); if (x) x.rating = q.rating; }
+}
+async function loadFolder(path, target, fresh) {
+  const j = await api('/api/images?path=' + encodeURIComponent(path) + (fresh === false ? '&fresh=0' : ''));
+  overlayQueue(j);
+  const same = S.folder && S.folder.path === j.path;
+  j.ctx = same ? S.folder.ctx : null; j.ctxN = same ? S.folder.ctxN : 0; j.ctxWant = same ? S.folder.ctxWant : 0;      // keep the neighbours while the same folder reloads
+  S.folder = j;
+  wantContext(true, contextWanted());
+  let i = 0;
+  if (typeof target === 'string') { const k = j.images.findIndex(b => b.id === target); i = k >= 0 ? k : (j.first_open ?? 0); }
+  else if (target === 'open') i = j.first_open != null ? j.first_open : Math.max(0, j.images.findIndex(b => b.m));
+  else if (typeof target === 'number') i = target;
+  S.i = Math.max(0, Math.min(i < 0 ? 0 : i, j.images.length - 1));
+  render(); saveState();
+}
+async function findNext(from, inclusive) {
+  let max = 0, a;
+  for (;;) {
+    a = await api('/api/next?from=' + encodeURIComponent(from) + '&incl=' + (inclusive ? 1 : 0) + (max ? '&max=' + max : ''));
+    if (a.continue) { from = a.continue; inclusive = false; max = a.left; continue; }
+    return a;
+  }
+}
+async function nextFolder(from, inclusive, notify) {
+  S.locked = true;
+  try {
+    let a;
+    if (!inclusive && S.ahead && S.ahead.for === from) { a = S.ahead.answer; S.ahead = null; }
+    else a = await findNext(from, inclusive);
+    if (a.done) { await reloadCurrent(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+    if (notify) toast(t('folder_done', {name: a.display}), false, 2600);
+    await loadFolder(a.path, 'open');
+  } catch (e) { fatal(t('folder_load_failed', {msg: e.message}), () => nextFolder(from, inclusive, notify)); }
+  finally { S.locked = false; }
+}
+async function reloadCurrent() { if (S.folder) { try { await loadFolder(S.folder.path, S.i, true); } catch (e) { /* keep the old view */ } } }
+
+function fatal(text, again) {
+  $('fatalText').textContent = text; $('fatal').className = 'show';
+  $('btnFatal').onclick = () => { $('fatal').className = ''; again(); };
+}
+
+// ---------------------------------------------------------------- state (last folder / image; stored on the server)
+let stateTimer = null;
+function saveState() {
+  clearTimeout(stateTimer);
+  stateTimer = setTimeout(() => {
+    const c = cur();
+    if (S.folder) post('/api/state', {path: S.folder.path, id: c ? c.id : ''}).catch(() => {});
+  }, 700);
+}
+
+// ---------------------------------------------------------------- navigation
+function go(i) {
+  if (!S.folder) return false;
+  if (i < 0 || i >= S.folder.images.length) return false;
+  S.i = i; render(); saveState(); return true;
+}
+// Arrow keys / swipe: only over photos that match the filters (the neighbours stay visible as context)
+function step(dir) {
+  if (!S.folder) return false;
+  const b = S.folder.images;
+  for (let k = S.i + dir; k >= 0 && k < b.length; k += dir) if (b[k].m !== false) return go(k);
+  return false;
+}
+function nextOpen(from) {
+  const b = S.folder.images;
+  for (let k = from; k < b.length; k++) if (isTarget(b[k])) return k;
+  return -1;
+}
+async function toNextOpen(notify) {
+  const k = nextOpen(S.i + 1);
+  if (k >= 0) go(k); else await nextFolder(S.folder.path, false, notify);
+}
+
+// ---------------------------------------------------------------- rating
+function rate(n) {            // n = 1..5 or null
+  const c = cur();
+  if (!c || S.locked) return;
+  const old = c.rating;
+  stopVideo();
+  if (old === n) { if (n != null) toNextOpen(true); return; }
+  apply(c, n, old);
+  S.undo.push({id: c.id, uid: c.uid, path: S.folder.path, old, new: n});
+  if (S.undo.length > 200) S.undo.shift();
+  enqueue({id: c.id, uid: c.uid, path: S.folder.path, rating: n, old});
+  feedback(n);
+  if (n == null) { render(); return; }                  // removing: stay on the image
+  toNextOpen(true);
+}
+// Clear feedback for a rating: the star button pulses, the stars flash over the photo and a short toast confirms
+function feedback(n) {
+  if (n == null) { toast(t('rating_removed'), false, 1200); return; }
+  const k = document.querySelector('.star[data-r="' + n + '"]');
+  if (k) { k.classList.remove('pulse'); void k.offsetWidth; k.classList.add('pulse'); }
+  const pop = $('pop');
+  pop.textContent = '★'.repeat(n);
+  pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go');
+  toast('<span class="stars">' + '★'.repeat(n) + '</span>' + esc(t('rated_toast', {what: starsLabel(n)})), false, 1300, true);
+}
+function apply(c, n, old) {
+  c.rating = n;
+  const p = S.progress;
+  const d = (n != null ? 1 : 0) - (old != null ? 1 : 0);
+  if (p.rated != null) p.rated += d;
+  if (p.mode === 'filtered' && p.matching != null && c.m !== false && S.filters)
+    p.matching += (statusOk(S.filters.status, n) ? 1 : 0) - (statusOk(S.filters.status, old) ? 1 : 0);
+  if (p.today != null && old == null && d) p.today += d;
+}
+async function undo() {
+  if (S.locked) return;
+  const u = S.undo.pop();
+  if (!u) { toast(t('nothing_to_undo')); return; }
+  const user = u.uid && S.users.find(x => x.id === u.uid);
+  if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
+  S.locked = true;
+  try {
+    if (!S.folder || S.folder.path !== u.path) await loadFolder(u.path, null, false);
+    const k = S.folder.images.findIndex(b => b.id === u.id);
+    if (k >= 0) { apply(S.folder.images[k], u.old, S.folder.images[k].rating); S.i = k; render(); saveState(); }
+    else toast(t('undo_missing'), true);
+    enqueue({id: u.id, uid: u.uid, path: u.path, rating: u.old, old: u.new});
+    toast(t('undone', {what: ratingText(u.old)}));
+  } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
+  finally { S.locked = false; }
+}
+
+// ---------------------------------------------------------------- saving in the background (one queue, strictly in order)
+let running = false, retryTimer = null;
+function enqueue(q) { S.queue.push(q); remember(QUEUE_KEY, S.queue); pump(); }
+async function pump() {
+  if (running) return;
+  running = true; clearTimeout(retryTimer);
+  try {
+    while (S.queue.length) {
+      const q = S.queue[0];
+      try {
+        const r = await post('/api/rate', {id: q.id, uid: q.uid, path: q.path, rating: q.rating, old: q.old});
+        S.queue.shift(); remember(QUEUE_KEY, S.queue);
+        if (r.today != null) { if (r.total != null || r.matching != null) setProgress(r); else S.progress.today = r.today; }
+        S.error = null; showBanner(); renderProgress();
+      } catch (e) {
+        S.error = {text: e.message, code: e.code};
+        showBanner();
+        if (['offline', 'network', 'immich_502', 'immich_503', 'immich_500'].includes(e.code)) retryTimer = setTimeout(pump, 15000);
+        break;
+      }
+    }
+  } finally { running = false; }
+}
+function showBanner() {
+  const b = $('banner');
+  if (!S.error) { b.hidden = true; return; }
+  b.hidden = false;
+  $('bannerText').textContent = t('save_failed', {n: S.queue.length, msg: S.error.text});
+}
+$('btnRetry').onclick = () => pump();
+$('btnDiscard').onclick = () => {
+  const q = S.queue.shift(); remember(QUEUE_KEY, S.queue);
+  if (q && S.folder && S.folder.path === q.path) { const x = S.folder.images.find(b => b.id === q.id); if (x) apply(x, q.old, x.rating); render(); }
+  S.error = null; showBanner(); pump();
+};
+addEventListener('beforeunload', e => { if (S.queue.length) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------------------------------------------------------------- folder list / search
+async function loadList() { if (!S.list) S.list = (await api('/api/folders')).folders; return S.list; }
+let selIdx = 0, matches = [];
+async function openFinder() {
+  $('finder').className = 'show'; $('search').value = ''; $('results').innerHTML = '<li class="hint">' + esc(t('loading_folders')) + '</li>';
+  $('search').focus();
+  try { await loadList(); } catch (e) { $('results').innerHTML = '<li class="hint">' + esc(t('error_msg', {msg: e.message})) + '</li>'; return; }
+  filter();
+}
+function closeFinder() { $('finder').className = ''; $('search').blur(); }
+function filter() {
+  if (!S.list) return;
+  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  matches = S.list.filter(o => { const a = o.display.toLowerCase(); return words.every(x => a.includes(x)); });
+  selIdx = 0; drawList();
+}
+function drawList() {
+  const shown = matches.slice(0, 300);
+  $('results').innerHTML = shown.map((o, k) => '<li data-k="' + k + '" class="' + (k === selIdx ? 'sel' : '') + '">' +
+    (o.n != null ? '<span class="cnt">' + num(o.n) + '</span>' : '') + pathHtml(o.display) + '</li>').join('') +
+    (matches.length > 300 ? '<li class="hint">' + esc(t('more_folders', {n: matches.length - 300})) + '</li>' : '') +
+    (!matches.length ? '<li class="hint">' + esc(t('no_folder')) + '</li>' : '');
+  const s = $('results').querySelector('.sel'); if (s) s.scrollIntoView({block: 'nearest'});
+}
+async function jump(o) {
+  closeFinder(); S.locked = true;
+  try { await loadFolder(o.path, 'open'); if (S.folder.first_open == null) toast(filterActive() ? t('f_nothing_left') : t('folder_all_rated')); }
+  catch (e) { fatal(t('folder_load_failed', {msg: e.message}), () => jump(o)); }
+  finally { S.locked = false; }
+}
+$('search').addEventListener('input', filter);
+$('search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { selIdx = Math.min(selIdx + 1, Math.min(matches.length, 300) - 1); drawList(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { selIdx = Math.max(selIdx - 1, 0); drawList(); e.preventDefault(); }
+  else if (e.key === 'Enter') { if (matches[selIdx]) jump(matches[selIdx]); e.preventDefault(); }
+});
+$('results').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) jump(matches[+li.dataset.k]); });
+$('finder').addEventListener('mousedown', e => { if (e.target === $('finder')) closeFinder(); });
+$('btnFolders').onclick = openFinder;
+
+// ---------------------------------------------------------------- users (Immich users = owners of the photos)
+const menuOpen = () => !$('usersMenu').hidden;
+function usersLabel() {
+  const names = S.users.filter(p => p.selected).map(p => p.name);
+  return names.length > 3 ? t('users_n', {n: names.length}) : t('users_label', {names: names.join(', ')});
+}
+function renderUsers() {
+  $('btnUsers').hidden = S.users.length < 2;       // a single user needs no selection
+  $('usersLbl').textContent = S.users.length ? usersLabel() : t('users_btn');
+  $('btnUsers').title = t('users_title') + ': ' + S.users.filter(p => p.selected).map(p => p.name).join(', ');
+  $('usersMenu').innerHTML = S.users.map(p =>
+    '<div class="urow"><label><input type="checkbox" data-id="' + esc(p.id) + '"' + (p.selected ? ' checked' : '') + '><span>' + esc(p.name) + '</span></label>' +
+    (S.users.length > 1 ? '<button type="button" class="rm" data-rm="' + esc(p.id) + '" title="' + esc(t('account_remove', {name: p.name})) +
+      '" aria-label="' + esc(t('account_remove', {name: p.name})) + '"><svg class="ico"><use href="#i-clear"/></svg></button>' : '') + '</div>').join('') +
+    '<div class="hint">' + esc(t('users_hint')) + '</div>';
+}
+function openUsers() {
+  if (!S.users.length) return;
+  closeMenu();
+  $('usersMenu').hidden = false; $('btnUsers').setAttribute('aria-expanded', 'true');
+  const k = $('usersMenu').querySelector('input'); if (k) k.focus();
+}
+let selectionTimer = null;
+function closeUsers() {
+  if (!menuOpen()) return;
+  $('usersMenu').hidden = true; $('btnUsers').setAttribute('aria-expanded', 'false');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (selectionTimer) { clearTimeout(selectionTimer); selectionTimer = null; applySelection(); }
+}
+$('btnUsers').onclick = () => { if (menuOpen()) closeUsers(); else openUsers(); };
+$('usersMenu').addEventListener('change', e => {
+  const boxes = [...$('usersMenu').querySelectorAll('input[type=checkbox]')];
+  if (!boxes.some(b => b.checked)) { e.target.checked = true; toast(t('users_min')); return; }
+  for (const p of S.users) p.selected = boxes.find(b => b.dataset.id === p.id).checked;
+  $('usersLbl').textContent = usersLabel();
+  $('btnUsers').title = t('users_title') + ': ' + S.users.filter(p => p.selected).map(p => p.name).join(', ');
+  clearTimeout(selectionTimer); selectionTimer = setTimeout(() => { selectionTimer = null; applySelection(); }, 700);   // let several boxes be ticked
+});
+$('usersMenu').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-rm]');
+  if (!b) return;
+  const u = S.users.find(x => x.id === b.dataset.rm);
+  try {
+    const r = await post('/api/accounts/remove', {id: b.dataset.rm});
+    closeUsers();
+    toast(t('account_removed', {name: u ? u.name : ''}));
+    await accountsChanged(r);
+  } catch (err) { toast(err.message, true, 4000); }
+});
+// A click outside only closes the dropdown and triggers nothing else (e.g. no rating)
+document.addEventListener('click', e => {
+  if (menuOpen() && !e.target.closest('.users')) { e.stopPropagation(); e.preventDefault(); closeUsers(); }
+}, true);
+async function loadUsers() {
+  const r = await api('/api/users');
+  S.users = r.users; S.applied = r.users.filter(p => p.selected).map(p => p.id).join(',');
+  renderUsers();
+}
+// After an account was added or removed: reload everything that depends on the accounts and go to the first open photo.
+async function accountsChanged(r) {
+  for (let n = 0; S.locked && n < 600; n++) await sleep(100);
+  S.locked = true; S.gen++;
+  try {
+    S.users = r.users; S.applied = r.users.filter(p => p.selected).map(p => p.id).join(',');
+    S.list = null; S.ahead = null;
+    for (const k of Object.keys(optionCache)) delete optionCache[k];
+    renderUsers();
+    await loadFilters();
+    refreshProgress();
+  } catch (e) { toast(e.message, true, 4000); }
+  S.locked = false;
+  await nextFolder('', true, false);
+}
+async function applySelection() {
+  const ids = S.users.filter(p => p.selected).map(p => p.id);
+  if (ids.join(',') === S.applied) return;
+  for (let n = 0; S.locked && n < 600; n++) await sleep(100);   // wait for a running folder switch
+  S.locked = true; S.gen++;
+  try {
+    const r = await post('/api/users', {ids});
+    S.users = r.users; S.applied = r.users.filter(p => p.selected).map(p => p.id).join(',');
+    S.list = null; S.ahead = null;
+    renderUsers();
+    refreshProgress();
+  } catch (e) {
+    S.locked = false;
+    toast(t('users_save_failed', {msg: e.message}), true, 4000);
+    try { await loadUsers(); } catch (e2) { /* ignore */ }
+    return;
+  }
+  S.locked = false;
+  await nextFolder('', true, false);       // to the first unrated image of the new selection
+}
+
+// ---------------------------------------------------------------- filters
+const filterOpen = () => $('filter').classList.contains('show');
+const clone = o => JSON.parse(JSON.stringify(o));
+const optionCache = {};
+const PICK = {people: [], albums: [], tags: []};     // choices per list: [{id, name, u, n}]
+const PICK_UNAVAILABLE = {};
+let chipList = [];
+
+async function loadFilters() {
+  const r = await api('/api/filters');
+  S.filters = r.filters; S.defaults = r.defaults; S.caps = r.caps;
+  $('btnFilter').hidden = !r.caps.search;
+  renderFilterState();
+}
+function chips(f) {
+  const d = S.defaults, out = [];
+  const add = (label, reset) => out.push({label, reset});
+  if (f.media === 'video') add(t('chip_video'), c => { c.media = d.media; });
+  if (f.media === 'both') add(t('chip_both'), c => { c.media = d.media; });
+  if (f.status === 'all') add(t('chip_all'), c => { c.status = d.status; });
+  else if (f.status === 'rejected') add(t('chip_rejected'), c => { c.status = d.status; });
+  else if (/^[1-5]$/.test(f.status)) add(t('chip_stars', {n: f.status}), c => { c.status = d.status; });
+  if (f.size_min != null && f.size_max != null) add(t('chip_size_range', {a: num(f.size_min), b: num(f.size_max)}), c => { c.size_min = c.size_max = null; });
+  else if (f.size_min != null) add(t('chip_size_min', {v: num(f.size_min)}), c => { c.size_min = null; });
+  else if (f.size_max != null) add(t('chip_size_max', {v: num(f.size_max)}), c => { c.size_max = null; });
+  if (f.date_from && f.date_to) add(t('chip_date_range', {a: f.date_from, b: f.date_to}), c => { c.date_from = c.date_to = ''; });
+  else if (f.date_from) add(t('chip_date_from', {a: f.date_from}), c => { c.date_from = ''; });
+  else if (f.date_to) add(t('chip_date_to', {b: f.date_to}), c => { c.date_to = ''; });
+  if (f.make || f.model) add([f.make, f.model].filter(Boolean).join(' '), c => { c.make = c.model = ''; });
+  if (f.country || f.city) add([f.country, f.city].filter(Boolean).join(', '), c => { c.country = c.city = ''; });
+  for (const k of ['people', 'albums', 'tags'])
+    for (const it of f[k]) add(it.name || '?', c => { c[k] = c[k].filter(x => x.id !== it.id); });
+  if (f.favorite) add(t('chip_fav'), c => { c.favorite = false; });
+  if (f.name) add(t('chip_name', {s: f.name}), c => { c.name = ''; });
+  return out;
+}
+function renderFilterState() {
+  chipList = S.filters ? chips(S.filters) : [];
+  $('filterCount').hidden = !chipList.length; $('filterCount').textContent = chipList.length;
+  $('btnFilter').classList.toggle('on', chipList.length > 0);
+  $('btnFilter').title = t('filter_title') + (chipList.length ? ' (' + chipList.length + ')' : '');
+  $('chips').hidden = !chipList.length;
+  $('chips').innerHTML = chipList.map((c, k) => '<span class="chip"><span>' + esc(c.label) + '</span><button type="button" class="x" data-k="' + k +
+    '" title="' + esc(t('f_remove')) + '" aria-label="' + esc(t('f_remove')) + '">&times;</button></span>').join('') +
+    (chipList.length > 1 ? '<button type="button" class="chips-reset" id="chipsReset">' + esc(t('f_reset')) + '</button>' : '');
+}
+$('chips').addEventListener('click', e => {
+  if (S.locked) return;
+  if (e.target.closest('#chipsReset')) { applyFilters(clone(S.defaults)); return; }
+  const x = e.target.closest('.x[data-k]');
+  if (x) { const c = clone(S.filters); chipList[+x.dataset.k].reset(c); applyFilters(c); }
+});
+function busy(on) { $('busyText').textContent = on ? t('f_loading') : ''; $('busy').classList.toggle('show', on); }
+async function applyFilters(f, refresh) {
+  for (let n = 0; S.locked && n < 600; n++) await sleep(100);
+  S.locked = true; busy(true);
+  let r;
+  try { r = await post('/api/filters', {filters: f, refresh: !!refresh}); }
+  catch (e) { busy(false); S.locked = false; toast(t('f_failed', {msg: e.message}), true, 5000); return false; }
+  S.filters = r.filters; S.caps = r.caps;
+  S.list = null; S.ahead = null; S.gen++;
+  busy(false); closeFilter(); renderFilterState(); S.locked = false;
+  refreshProgress();
+  if (r.truncated) toast(t('f_truncated'), true, 4000);
+  await nextFolder(S.folder ? S.folder.path : '', true, false);
+  return true;
+}
+
+async function options(kind, extra) {
+  const key = [kind, extra || '', S.applied].join('|');
+  if (!optionCache[key]) {
+    const q = kind === 'models' ? '&make=' + encodeURIComponent(extra || '') : kind === 'cities' ? '&country=' + encodeURIComponent(extra || '') : '';
+    optionCache[key] = api('/api/options?kind=' + kind + q).catch(e => { delete optionCache[key]; throw e; });
+  }
+  return optionCache[key];
+}
+function fillList(id, kind, extra) {
+  return options(kind, extra).then(r => { $(id).innerHTML = (r.items || []).map(x => '<option value="' + esc(x) + '">').join(''); }).catch(() => {});
+}
+function fillPanel() {
+  const D = S.draft;
+  document.querySelectorAll('input[name=fmedia]').forEach(r => { r.checked = r.value === D.media; });
+  $('fStatus').value = D.status;
+  $('fSizeMin').value = D.size_min == null ? '' : D.size_min; $('fSizeMax').value = D.size_max == null ? '' : D.size_max;
+  $('fDateFrom').value = D.date_from; $('fDateTo').value = D.date_to;
+  $('fMake').value = D.make; $('fModel').value = D.model; $('fCountry').value = D.country; $('fCity').value = D.city;
+  $('fName').value = D.name; $('fFavorite').checked = D.favorite;
+  for (const k of ['people', 'albums', 'tags']) drawPicker(k);
+}
+function userName(id) { const u = S.users.find(x => x.id === id); return u ? u.name : ''; }
+function drawPicker(kind) {
+  const box = document.querySelector('.pick[data-kind="' + kind + '"]'), chosen = S.draft[kind], ids = new Set(chosen.map(x => x.id));
+  box.querySelector('.chosen').innerHTML = chosen.map(x => '<span class="chip"><span>' + esc(x.name || '?') + '</span><button type="button" class="x" data-id="' +
+    esc(x.id) + '" title="' + esc(t('f_remove')) + '">&times;</button></span>').join('');
+  const q = box.querySelector('.psearch').value.trim().toLowerCase();
+  const several = S.users.filter(u => u.selected).length > 1;
+  const list = PICK[kind].filter(x => !q || x.name.toLowerCase().includes(q));
+  box.querySelector('.plist').innerHTML = PICK_UNAVAILABLE[kind] ? '<li class="hint">' + esc(t('f_list_unavailable')) + '</li>'
+    : list.slice(0, 200).map(x => '<li data-id="' + esc(x.id) + '"' + (ids.has(x.id) ? ' class="on"' : '') + '><span>' + (ids.has(x.id) ? '\u2713 ' : '') + esc(x.name) +
+      (several && x.u.length === 1 ? ' <span class="sub">(' + esc(userName(x.u[0])) + ')</span>' : '') + '</span>' +
+      (x.n != null ? '<span class="sub">' + num(x.n) + '</span>' : '') + '</li>').join('') +
+      (!list.length ? '<li class="hint">' + esc(t('f_pick_none')) + '</li>' : '');
+}
+async function openFilter() {
+  if (!S.caps.search || filterOpen()) return;
+  S.draft = clone(S.filters);
+  $('fUnavailable').hidden = true;
+  fillPanel();
+  const D = S.draft, d0 = S.defaults, changed = keys => keys.some(k => JSON.stringify(D[k]) !== JSON.stringify(d0[k]));
+  if (changed(['make', 'model', 'country', 'city'])) $('secCamera').open = true;          // show sections that hold an active criterion
+  if (changed(['people', 'albums', 'tags'])) $('secContent').open = true;
+  if (changed(['name', 'favorite'])) $('secMore').open = true;
+  $('filter').classList.add('show'); document.body.classList.add('filter-open');
+  $('fClose').focus({preventScroll: true});
+  $('fCount').textContent = t('f_counting'); runCount();
+  const jobs = [fillList('dlMakes', 'makes'), fillList('dlCountries', 'countries'), fillList('dlModels', 'models', S.draft.make), fillList('dlCities', 'cities', S.draft.country)];
+  for (const k of ['people', 'albums', 'tags']) {
+    jobs.push(options(k).then(r => { PICK[k] = r.items || []; PICK_UNAVAILABLE[k] = !!r.unavailable; drawPicker(k); }).catch(() => {}));
+  }
+  await Promise.all(jobs);
+}
+function closeFilter() {
+  $('filter').classList.remove('show'); document.body.classList.remove('filter-open'); countSeq++; clearTimeout(countTimer);
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+// Live number of hits for the criteria in the panel (not applied yet)
+let countTimer = null, countSeq = 0;
+function scheduleCount() {
+  if (!filterOpen() || !S.draft) return;
+  clearTimeout(countTimer); countSeq++;
+  $('fCount').textContent = t('f_counting');
+  countTimer = setTimeout(runCount, 350);
+}
+async function runCount() {
+  if (!S.draft) return;
+  const seq = ++countSeq;
+  try {
+    const r = await post('/api/count', {filters: S.draft});
+    if (seq !== countSeq || !filterOpen()) return;
+    $('fCount').innerHTML = r.hits === 1 ? esc(t('f_count_one', {n: 1})) : t('f_count', {n: '<b>' + num(r.hits) + '</b>'});
+  } catch (e) { if (seq === countSeq) $('fCount').textContent = t('f_count_failed'); }
+}
+(() => {
+  const st = $('fStatus');
+  st.innerHTML = ['unrated', 'all', '1', '2', '3', '4', '5', 'rejected'].map(v =>
+    '<option value="' + v + '">' + esc(v === 'unrated' ? t('f_st_unrated') : v === 'all' ? t('f_st_all') : v === 'rejected' ? t('f_st_rejected') : t('f_st_n', {n: v})) + '</option>').join('');
+  const D = () => S.draft;
+  const numOrNull = v => (v === '' || isNaN(+v)) ? null : +v;
+  document.querySelectorAll('input[name=fmedia]').forEach(r => r.addEventListener('change', () => { if (r.checked) D().media = r.value; }));
+  st.addEventListener('change', () => { D().status = st.value; });
+  $('fSizeMin').addEventListener('input', () => { D().size_min = numOrNull($('fSizeMin').value); });
+  $('fSizeMax').addEventListener('input', () => { D().size_max = numOrNull($('fSizeMax').value); });
+  document.querySelectorAll('.quick [data-q]').forEach(b => b.addEventListener('click', () => {
+    const q = b.dataset.q;
+    D().size_min = q === 'gt10' ? 10 : q === 'gt100' ? 100 : null;
+    D().size_max = q === 'lt1' ? 1 : null;
+    $('fSizeMin').value = D().size_min == null ? '' : D().size_min; $('fSizeMax').value = D().size_max == null ? '' : D().size_max;
+  }));
+  $('fDateFrom').addEventListener('input', () => { D().date_from = $('fDateFrom').value; });
+  $('fDateTo').addEventListener('input', () => { D().date_to = $('fDateTo').value; });
+  $('fMake').addEventListener('input', () => { D().make = $('fMake').value; D().model = ''; $('fModel').value = ''; fillList('dlModels', 'models', D().make); });
+  $('fModel').addEventListener('input', () => { D().model = $('fModel').value; });
+  $('fCountry').addEventListener('input', () => { D().country = $('fCountry').value; D().city = ''; $('fCity').value = ''; fillList('dlCities', 'cities', D().country); });
+  $('fCity').addEventListener('input', () => { D().city = $('fCity').value; });
+  $('fName').addEventListener('input', () => { D().name = $('fName').value.trim(); });
+  $('fFavorite').addEventListener('change', () => { D().favorite = $('fFavorite').checked; });
+  document.querySelectorAll('.pick').forEach(box => {
+    const kind = box.dataset.kind;
+    box.querySelector('.psearch').addEventListener('input', () => drawPicker(kind));
+    box.querySelector('.plist').addEventListener('mousedown', e => e.preventDefault());       // keep the search field focused (the list stays open)
+    box.querySelector('.psearch').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { const li = box.querySelector('.plist li[data-id]'); if (li) li.click(); e.preventDefault(); }
+    });
+    box.addEventListener('click', e => {
+      const x = e.target.closest('.chosen .x'), li = e.target.closest('.plist li[data-id]');
+      if (x) D()[kind] = D()[kind].filter(i => i.id !== x.dataset.id);
+      else if (li) {
+        const id = li.dataset.id, have = D()[kind].some(i => i.id === id);
+        if (have) D()[kind] = D()[kind].filter(i => i.id !== id);
+        else { const it = PICK[kind].find(i => i.id === id); if (it) D()[kind].push({id: it.id, name: it.name, u: it.u}); }
+      } else return;
+      drawPicker(kind);
+    });
+  });
+  $('fApply').onclick = () => applyFilters(S.draft, JSON.stringify(S.draft) === JSON.stringify(S.filters));
+  $('fReset').onclick = () => { S.draft = clone(S.defaults); fillPanel(); fillList('dlModels', 'models', ''); fillList('dlCities', 'cities', ''); scheduleCount(); };
+  $('fClose').onclick = closeFilter;
+  $('btnFilter').onclick = openFilter;
+  $('scrim').addEventListener('mousedown', closeFilter);
+  for (const ev of ['input', 'change']) $('filter').addEventListener(ev, e => { if (e.target.closest('#filterBody')) scheduleCount(); });
+  $('filter').addEventListener('click', e => { if (e.target.closest('.pill, .plist li, .chosen .x')) scheduleCount(); });
+})();
+
+// ---------------------------------------------------------------- menu, shortcut help, theme
+const mainMenuOpen = () => !$('mainMenu').hidden;
+const helpOpen = () => $('help').classList.contains('show');
+// "Add another account": the same instructions as on the login page; the key goes to the server, never into the page
+const addOpen = () => $('addAcct').classList.contains('show');
+function openAdd() {
+  closeMenu(); closeUsers();
+  $('addMsg').textContent = ''; $('addKey').value = '';
+  $('addAcct').classList.add('show'); $('addKey').focus();
+}
+function closeAdd() { $('addAcct').classList.remove('show'); $('addKey').value = ''; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+renderKeyHelp($('addHowto'));
+setupKeyField($('addKey'), $('addToggle'), $('addDemo'));
+$('btnAddAccount').onclick = openAdd;
+$('addClose').onclick = closeAdd;
+$('addAcct').addEventListener('mousedown', e => { if (e.target === $('addAcct')) closeAdd(); });
+$('addForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const key = $('addKey').value.trim();
+  if (!key) { $('addMsg').textContent = t('login_empty'); return; }
+  const btn = ev.target.querySelector('button[type=submit]');
+  btn.disabled = true; $('addMsg').textContent = '';
+  try {
+    const r = await fetch(BASE + '/api/accounts', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'immich-quick-rate'}, body: JSON.stringify({key}),
+    });
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* ignore */ }
+    if (r.status === 401 && j.code === 'unauthorized') { location.href = BASE + '/login'; return; }
+    if (!r.ok) { $('addMsg').textContent = keyErrorText(r.status, j); $('addKey').select(); btn.disabled = false; return; }
+    closeAdd();
+    const added = j.users.find(u => u.id === j.added);
+    toast(t('account_added', {name: added ? added.name : ''}));
+    await accountsChanged(j);
+  } catch (e) { $('addMsg').textContent = t('login_failed', {msg: e.message}); }
+  btn.disabled = false;
+});
+function syncTheme() {
+  const pref = document.documentElement.getAttribute('data-pref') || 'auto';
+  document.querySelectorAll('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.setTheme === pref)));
+}
+function openMenu() {
+  closeUsers(); syncTheme();
+  $('mainMenu').hidden = false; $('btnMenu').setAttribute('aria-expanded', 'true');
+}
+function closeMenu() {
+  if (!mainMenuOpen()) return;
+  $('mainMenu').hidden = true; $('btnMenu').setAttribute('aria-expanded', 'false');
+}
+function openHelp() { closeMenu(); closeUsers(); $('help').classList.add('show'); $('helpClose').focus(); }
+function closeHelp() { $('help').classList.remove('show'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+$('btnMenu').onclick = () => { if (mainMenuOpen()) closeMenu(); else openMenu(); };
+$('btnHelp').onclick = openHelp;
+$('helpClose').onclick = closeHelp;
+$('help').addEventListener('mousedown', e => { if (e.target === $('help')) closeHelp(); });
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { window.setTheme(b.dataset.setTheme); syncTheme(); }));
+// A click outside an open menu only closes it and triggers nothing else (e.g. no rating)
+document.addEventListener('click', e => {
+  if (mainMenuOpen() && !e.target.closest('.menuwrap')) { e.stopPropagation(); e.preventDefault(); closeMenu(); }
+}, true);
+
+// ---------------------------------------------------------------- controls
+document.querySelectorAll('.star').forEach(k => k.addEventListener('click', () => rate(+k.dataset.r)));
+$('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
+$('btnUndo').onclick = undo;
+$('btnClear').onclick = () => rate(null);
+$('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
+// A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
+document.addEventListener('click', e => {
+  const b = e.target.closest('#stars button, #top .ib');
+  if (b && e.detail > 0 && b.id !== 'btnUsers' && b.id !== 'btnMenu') b.blur();
+});
+document.addEventListener('click', e => {
+  const th = e.target.closest('.th[data-d]');
+  if (!th || S.locked) return;
+  const d = +th.dataset.d, x = neighbour(d);
+  if (!x) return;
+  if (x.path) jumpTo(x); else go(S.i + d);          // a photo of another folder: open that folder at this photo
+});
+async function jumpTo(x) {
+  S.locked = true;
+  try { await loadFolder(x.path, x.id); }
+  catch (e) { toast(t('folder_load_failed', {msg: e.message}), true, 4000); }
+  finally { S.locked = false; }
+}
+const typing = el => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = e.target;
+  if (addOpen()) { if (e.key === 'Escape') { closeAdd(); e.preventDefault(); } return; }              // typing a key must not trigger shortcuts
+  if (helpOpen()) { if (e.key === 'Escape' || e.key === '?') { closeHelp(); e.preventDefault(); } return; }
+  if (mainMenuOpen()) { if (e.key === 'Escape') { closeMenu(); $('btnMenu').focus(); e.preventDefault(); } return; }   // shortcuts rest while a menu is open
+  if (menuOpen()) { if (e.key === 'Escape') { closeUsers(); e.preventDefault(); } return; }
+  if (filterOpen()) {                                                                      // ... and while the filter panel is open
+    if (e.key === 'Escape' || ((e.key === 'f' || e.key === 'F') && !typing(el))) { closeFilter(); e.preventDefault(); }
+    return;
+  }
+  if ($('busy').classList.contains('show')) return;
+  if ($('finder').classList.contains('show')) { if (e.key === 'Escape') closeFinder(); return; }
+  if (typing(el)) return;
+  // Space on a focused button / link activates it; do not skip as well
+  if (e.key === ' ' && el && el.closest && el.closest('button, a, summary, [role="button"]')) return;
+  const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+  if (e.repeat && !arrow) return;
+  if (e.key === '?') { openHelp(); e.preventDefault(); return; }
+  if (S.locked) { if (e.key === ' ') e.preventDefault(); return; }
+  if (/^[1-5]$/.test(e.key)) { rate(+e.key); e.preventDefault(); }
+  else if (e.key === '0') { rate(null); e.preventDefault(); }
+  else if (e.key === ' ') { if (S.folder) toNextOpen(false); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { if (!step(1)) toast(t('end_of_folder')); e.preventDefault(); }
+  else if (e.key === 'k' || e.key === 'K') { toggleVideo(); e.preventDefault(); }
+  else if (e.key === 'j' || e.key === 'J') { seekVideo(-10); e.preventDefault(); }
+  else if (e.key === 'l' || e.key === 'L') { seekVideo(10); e.preventDefault(); }
+  else if (e.key === 'Backspace' || e.key === 'u' || e.key === 'U') { undo(); e.preventDefault(); }
+  else if (e.key === 'o' || e.key === 'O' || e.key === '/') { openFinder(); e.preventDefault(); }
+  else if ((e.key === 'f' || e.key === 'F') && S.caps.search) { openFilter(); e.preventDefault(); }
+});
+// Swipe on phones
+(() => {
+  let x0 = null, y0 = 0;
+  const r = $('frame');
+  r.addEventListener('touchstart', e => { if (e.target.closest('#player')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});   // the player's own controls keep their gestures
+  r.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) && !S.locked && !menuOpen() && !mainMenuOpen() && !helpOpen() && !addOpen() && !filterOpen()) step(dx < 0 ? 1 : -1);
+  }, {passive: true});
+})();
+
+// ---------------------------------------------------------------- start
+async function refreshProgress() {
+  try {
+    const f = await api('/api/progress');
+    setProgress(f); renderProgress();
+  } catch (e) { /* ignore */ }
+}
+async function start() {
+  $('fatal').className = '';
+  S.locked = true;
+  try {
+    const st = await api('/api/status');
+    if (!st.immich) { fatal(st.error || t('immich_unreachable'), start); return; }
+    S.queue = remember(QUEUE_KEY) || [];
+    await loadUsers();
+    await loadFilters();
+    refreshProgress();
+    api('/api/recent').then(r => { S.undo = r.recent.map(x => ({id: x.id, uid: x.uid, path: x.path, old: x.old, new: x.new})).concat(S.undo); }).catch(() => {});
+    if (S.queue.length) pump();
+    const state = await api('/api/state');
+    let ok = false;
+    if (state && state.path) {
+      try { await loadFolder(state.path, state.id || 'open'); ok = S.folder.images.length > 0; } catch (e) { if (e.code === 'offline') throw e; }
+    }
+    if (!ok) { S.locked = false; await nextFolder(state && state.path || '', true, false); }
+  } catch (e) { fatal(t('start_failed', {msg: e.message}), start); }
+  finally { S.locked = false; }
+}
+start();
