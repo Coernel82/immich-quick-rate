@@ -10,13 +10,15 @@ from datetime import date, datetime, timedelta
 from .immich import AppError, UUID_RE, like_escape
 
 MEDIA = ("photo", "video", "both")
-STATUSES = ("unrated", "all", "1", "2", "3", "4", "5", "rejected")
+RATED = ("1", "2", "3", "4", "5", "rejected")      # the choices of the revision; any combination of them is allowed
+STATUSES = ("unrated", "all") + RATED
 MB = 1024 * 1024
 MAX_ITEMS = 100
 
 DEFAULTS = {
     "media": "photo",          # photo | video | both  (default = what the app always did: photos only)
-    "status": "unrated",       # unrated | all | 1..5 | rejected  (default = the classic "next unrated photo")
+    "status": "unrated",       # unrated | all | revision: any combination of 1..5 / rejected, e.g. "4,5"
+                               # (default = the classic "next unrated photo")
     "size_min": None,          # megabytes
     "size_max": None,
     "date_from": "",           # YYYY-MM-DD, capture time (UTC)
@@ -87,6 +89,33 @@ def _items(d, key):
     return out
 
 
+def _status(v):
+    """'unrated', 'all' or the revision set as text in a fixed order ("1,2,rejected"); a list or a comma-separated text is accepted."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        v = str(v)
+    if isinstance(v, str):
+        parts = v.split(",")
+    elif isinstance(v, list) and len(v) <= len(RATED):
+        parts = [str(x) if isinstance(x, int) and not isinstance(x, bool) else x for x in v]
+    else:
+        raise bad("status must be unrated, all or a combination of 1-5 and rejected")
+    if not all(isinstance(x, str) for x in parts):
+        raise bad("status must be unrated, all or a combination of 1-5 and rejected")
+    parts = [x.strip() for x in parts]
+    if len(parts) == 1 and parts[0] in ("unrated", "all"):
+        return parts[0]
+    if not parts or not all(x in RATED for x in parts):
+        raise bad("status must be one of: " + ", ".join(STATUSES) + " (1-5 and rejected can be combined, e.g. 4,5)")
+    return ",".join(x for x in RATED if x in parts)
+
+
+def ratings_of(status):
+    """The Immich rating values a revision status stands for (rejected = -1), or None for 'unrated' / 'all'."""
+    if status in ("unrated", "all"):
+        return None
+    return [-1 if x == "rejected" else int(x) for x in status.split(",")]
+
+
 def normalize(d):
     """Validated copy of the criteria with all keys present (unknown keys are ignored); raises AppError 400."""
     if not isinstance(d, dict):
@@ -95,10 +124,7 @@ def normalize(d):
     media = d.get("media", f["media"])
     if media not in MEDIA:
         raise bad("media must be photo, video or both")
-    status = str(d.get("status", f["status"]))
-    if status not in STATUSES:
-        raise bad("status must be one of: " + ", ".join(STATUSES))
-    f["media"], f["status"] = media, status
+    f["media"], f["status"] = media, _status(d.get("status", f["status"]))
     f["size_min"], f["size_max"] = _size(d, "size_min"), _size(d, "size_max")
     if f["size_min"] is not None and f["size_max"] is not None and f["size_min"] > f["size_max"]:
         raise bad("size_min must not be larger than size_max")
@@ -136,13 +162,13 @@ def status_ok(status, rating):
         return rating is None
     if status == "all":
         return True
-    if status == "rejected":
-        return rating is not None and rating < 0
-    return rating == int(status)
+    if rating is None:
+        return False
+    return (-1 if rating < 0 else rating) in ratings_of(status)
 
 
 def uses_rating_query(f):
-    """Status 1-5 / rejected are asked from Immich directly (a small set); unrated / all need all photos
+    """A revision (1-5 / rejected, alone or combined) is asked from Immich directly (a small set); unrated / all need all photos
     of the other criteria, so the app can show 'x of y rated'."""
     return f["status"] not in ("unrated", "all")
 
@@ -153,10 +179,9 @@ def build_filter(f, uid):
     flt = {"visibility": {"eq": "timeline"}, "trashedAt": {"eq": None}}
     t = types(f)
     flt["type"] = {"eq": t[0]} if len(t) == 1 else {"in": t}
-    if f["status"] == "rejected":
-        flt["rating"] = {"eq": -1}
-    elif f["status"].isdigit():
-        flt["rating"] = {"eq": int(f["status"])}
+    wanted = ratings_of(f["status"])
+    if wanted:
+        flt["rating"] = {"eq": wanted[0]} if len(wanted) == 1 else {"in": sorted(wanted)}
     size = {}
     if f["size_min"] is not None:
         size["gte"] = int(f["size_min"] * MB)

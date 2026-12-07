@@ -48,7 +48,7 @@ Sitzung aufnehmen; oben wählt man, wessen Fotos drankommen (Bewerten geht in Im
 
 Der Knopf **Filter** (oder `F`) öffnet ein Panel; aktive Filter erscheinen als kurze Chips im Kopf (einzeln mit × entfernbar,
 „Alle zurücksetzen“). Die Auswahl wird in Ihrer Sitzung auf dem Server gespeichert. Filter: Medientyp (Fotos / Videos / beides), Bewertung
-(nur unbewertete = Standard / alle / genau 1–5 Sterne / abgelehnt), Dateigröße von–bis in MB mit Schnellwahl
+(Auswahlliste: nur unbewertete = Standard / alle / **Revision** – beliebige Kombination aus 1–5 Sternen und abgelehnt anhaken, z. B. 4 + 5 Sterne, um schon bewertete Fotos noch einmal durchzugehen), Dateigröße von–bis in MB mit Schnellwahl
 (< 1 MB, > 10 MB, > 100 MB), Aufnahmedatum von–bis, Kamera (Hersteller/Modell) und Ort (Land/Stadt) aus Immichs Suchvorschlägen,
 Personen, Alben, Tags (Mehrfachauswahl), nur Favoriten, Dateiname enthält …
 

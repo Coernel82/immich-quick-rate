@@ -36,6 +36,16 @@ class NormalizeTests(unittest.TestCase):
                 F.normalize(bad)
             self.assertEqual(cm.exception.status, 400)
 
+    def test_revision_combinations(self):
+        self.assertEqual(F.normalize({"status": "5,rejected,1"})["status"], "1,5,rejected")    # fixed order, so equal choices are equal
+        self.assertEqual(F.normalize({"status": ["4", 5, "4"]})["status"], "4,5")
+        self.assertEqual(F.normalize({"status": 3})["status"], "3")
+        self.assertEqual(F.normalize({"status": ["all"]})["status"], "all")
+        self.assertTrue(F.needs_search(F.normalize({"status": "4,5"})))
+        for bad in ("unrated,4", "all,5", "", "4,", "4,6", [], [True], [4.5], ["4", None], ["1"] * 7):
+            with self.assertRaises(AppError, msg=bad):
+                F.normalize({"status": bad})
+
     def test_exact_values_keep_their_blanks(self):
         f = F.normalize({"make": "KONICA MINOLTA DIGITAL CAMERA ", "name": "  x  ", "city": "   "})
         self.assertEqual((f["make"], f["name"], f["city"]), ("KONICA MINOLTA DIGITAL CAMERA ", "x", ""))
@@ -48,6 +58,9 @@ class NormalizeTests(unittest.TestCase):
         self.assertFalse(F.status_ok("3", None))
         self.assertTrue(F.status_ok("rejected", -1))
         self.assertFalse(F.status_ok("rejected", 1) or F.status_ok("rejected", None))
+        self.assertTrue(F.status_ok("4,5", 4) and F.status_ok("4,5", 5))
+        self.assertFalse(F.status_ok("4,5", 3) or F.status_ok("4,5", None) or F.status_ok("4,5", -1))
+        self.assertTrue(F.status_ok("1,rejected", -1) and F.status_ok("1,rejected", 1))
 
     def test_duration(self):
         self.assertEqual(F.duration_seconds(35774), 35)
@@ -69,6 +82,8 @@ class BuildFilterTests(unittest.TestCase):
         self.assertNotIn("rating", self.build(status="all"))
         self.assertEqual(self.build(status="4")["rating"], {"eq": 4})
         self.assertEqual(self.build(status="rejected")["rating"], {"eq": -1})
+        self.assertEqual(self.build(status="5,4")["rating"], {"in": [4, 5]})
+        self.assertEqual(self.build(status="1,rejected")["rating"], {"in": [-1, 1]})
 
     def test_size_date_text(self):
         q = self.build(size_min=10, size_max=100.5, date_from="2024-06-01", date_to="2024-06-30", make="Canon", model="EOS R6",
@@ -153,6 +168,14 @@ class FilterApiTests(unittest.TestCase):
         self.assertEqual(self.folders(), {"alex/2022/2022-03-xx Ski trip": 1})
         _, p = self.app.get_json("/api/progress")
         self.assertEqual((p["mode"], p["matching"], p["total"]), ("filtered", 1, None))
+
+    def test_revision_of_several_ratings(self):
+        self.set(status="1,rejected")
+        self.assertEqual(self.folders(), {"alex/2019/2019-07-xx Beach holiday": 1, "alex/2022/2022-03-xx Ski trip": 2})
+        _, p = self.app.get_json("/api/progress")
+        self.assertEqual((p["mode"], p["matching"], p["total"]), ("filtered", 3, None))
+        status, r = self.app.post_json("/api/count", {"filters": {"status": ["1", "rejected"]}})
+        self.assertEqual((status, r["hits"]), (200, 3))
 
     def test_all_ratings_are_navigable(self):
         self.set(status="all", country="Italy")

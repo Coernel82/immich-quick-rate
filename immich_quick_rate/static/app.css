@@ -258,6 +258,23 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .selwrap{position:relative}
 .selwrap select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer}
 .selwrap .ico{position:absolute;right:10px;top:50%;margin-top:-10px;pointer-events:none;color:var(--muted)}
+.dd{position:relative}
+.dd .ddbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;background:var(--bg);border:1px solid var(--border);
+  border-radius:var(--r-sm);cursor:pointer;list-style:none;font-weight:400;font-size:var(--fs);user-select:none;transition:border-color var(--ease)}
+.dd .ddbtn::-webkit-details-marker{display:none}
+.dd .ddbtn:hover{border-color:var(--border-strong)}
+.dd .ddbtn:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.dd .ddbtn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd .ddbtn .ico{color:var(--muted);transition:transform var(--ease)}
+.dd[open] .ddbtn{border-color:var(--accent)}
+.dd[open] .ddbtn .ico{transform:rotate(180deg)}
+.ddmenu{margin-top:4px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:4px}
+.ddrow{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 8px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
+.ddrow:hover{background:var(--surface-2)}
+.ddrow input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.ddrow .stars{display:inline-flex;width:80px;flex:none;color:var(--star-ink)}
+.ddrow .stars .ico{width:14px;height:14px;fill:currentColor;stroke:none}
+.ddhead{margin:6px 8px 2px;padding-top:8px;border-top:1px solid var(--border);color:var(--muted);font-size:var(--fs-xs);font-weight:500}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .pair label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--muted)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:var(--s2)}

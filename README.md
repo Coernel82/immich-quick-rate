@@ -144,7 +144,7 @@ without applying; **Apply** applies (and reloads the matches from Immich if noth
 | Filter | Choices | How it is done |
 |---|---|---|
 | Media | photos (default) / videos / photos and videos | Immich search (`type`); with "photos" nothing is searched at all |
-| Rating | only unrated (default) / all / exactly 1-5 stars / rejected | `rating` in the Immich search for 1-5 stars and rejected; "unrated" and "all" are evaluated by the app, so a photo does not vanish the moment you rate it |
+| Rating | dropdown: only unrated (default) / all / **revision**: tick any combination of 1-5 stars and rejected (e.g. 4 + 5 stars) to go through photos that are already rated | `rating` in the Immich search for the revision (`eq`, or `in` for several values); "unrated" and "all" are evaluated by the app, so a photo does not vanish the moment you rate it |
 | File size | from-to in MB, quick buttons `< 1 MB`, `> 10 MB`, `> 100 MB` | Immich search (`fileSizeInBytes`, 1 MB = 1024 x 1024 bytes) |
 | Date taken | from-to (both days included) | Immich search (`takenAt`; capture time as UTC) |
 | Camera | make, model | Immich search (`make`, `model`); the lists come from Immich's search suggestions |
@@ -166,7 +166,7 @@ since Immich 3.2). How it works:
   The neighbours left and right stay the complete folder (slightly dimmed if they do not match; a click still jumps there).
   With "videos" or "photos and videos" the folder context contains the videos, too (with a small play mark and the length).
 - The folder search (`O`) lists only folders with matches, with the number of matches.
-- The progress line refers to the filtered set ("filter: 12 of 340 rated"; for "exactly N stars" it shows the number of matches).
+- The progress line refers to the filtered set ("filter: 12 of 340 rated"; for a revision it shows the number of matches).
 - People, albums and tags belong to one Immich user: with several users selected the list shows all of them
   ("Anna (Alice)"), and each user's search uses only the entries from that user's own library (shared albums count for both).
 - Filters need **Immich 3.2 or newer** (the `filter` object of the search API) and API keys with the extra permissions below;

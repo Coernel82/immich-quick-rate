@@ -91,11 +91,14 @@ function fmtDur(s) {
   return h ? h + ':' + String(m).padStart(2, '0') + ':' + q : m + ':' + q;
 }
 // A photo to work on: it matches the filters (m) and its rating fits the rating choice
+// status: 'unrated' | 'all' | revision = any combination of 1-5 / rejected, e.g. '4,5' or '1,rejected'
+const RATED = ['1', '2', '3', '4', '5', 'rejected'];
+const ratedSet = status => (status === 'unrated' || status === 'all') ? [] : String(status).split(',');
 function statusOk(status, r) {
   if (status === 'unrated') return r == null;
   if (status === 'all') return true;
-  if (status === 'rejected') return r != null && r < 0;
-  return r === +status;
+  if (r == null) return false;
+  return ratedSet(status).includes(r < 0 ? 'rejected' : String(r));
 }
 const isTarget = x => !!x && x.m !== false && statusOk(S.filters ? S.filters.status : 'unrated', x.rating);
 const filterActive = () => !!S.filters && JSON.stringify(S.filters) !== JSON.stringify(S.defaults);
@@ -650,8 +653,7 @@ function chips(f) {
   if (f.media === 'video') add(t('chip_video'), c => { c.media = d.media; });
   if (f.media === 'both') add(t('chip_both'), c => { c.media = d.media; });
   if (f.status === 'all') add(t('chip_all'), c => { c.status = d.status; });
-  else if (f.status === 'rejected') add(t('chip_rejected'), c => { c.status = d.status; });
-  else if (/^[1-5]$/.test(f.status)) add(t('chip_stars', {n: f.status}), c => { c.status = d.status; });
+  else if (f.status !== 'unrated') add(statusLabel(f.status), c => { c.status = d.status; });
   if (f.size_min != null && f.size_max != null) add(t('chip_size_range', {a: num(f.size_min), b: num(f.size_max)}), c => { c.size_min = c.size_max = null; });
   else if (f.size_min != null) add(t('chip_size_min', {v: num(f.size_min)}), c => { c.size_min = null; });
   else if (f.size_max != null) add(t('chip_size_max', {v: num(f.size_max)}), c => { c.size_max = null; });
@@ -712,7 +714,7 @@ function fillList(id, kind, extra) {
 function fillPanel() {
   const D = S.draft;
   document.querySelectorAll('input[name=fmedia]').forEach(r => { r.checked = r.value === D.media; });
-  $('fStatus').value = D.status;
+  drawStatus();
   $('fSizeMin').value = D.size_min == null ? '' : D.size_min; $('fSizeMax').value = D.size_max == null ? '' : D.size_max;
   $('fDateFrom').value = D.date_from; $('fDateTo').value = D.date_to;
   $('fMake').value = D.make; $('fModel').value = D.model; $('fCountry').value = D.country; $('fCity').value = D.city;
@@ -772,14 +774,45 @@ async function runCount() {
     $('fCount').innerHTML = r.hits === 1 ? esc(t('f_count_one', {n: 1})) : t('f_count', {n: '<b>' + num(r.hits) + '</b>'});
   } catch (e) { if (seq === countSeq) $('fCount').textContent = t('f_count_failed'); }
 }
+// Rating choice: a dropdown with "only unrated" (default), "all" and the revision - any combination of 1-5 stars / rejected
+function statusLabel(status) {
+  if (status === 'unrated') return t('f_st_unrated');
+  if (status === 'all') return t('f_st_all');
+  const set = ratedSet(status), stars = set.filter(x => x !== 'rejected');
+  const parts = [];
+  if (stars.length) parts.push(stars.length === 1 ? t(stars[0] === '1' ? 'chip_star' : 'chip_stars', {n: stars[0]}) : t('chip_stars', {n: stars.join(', ')}));
+  if (set.includes('rejected')) parts.push(t('chip_rejected'));
+  return t('f_st_revision', {what: parts.join(' + ')});
+}
+function drawStatus() {
+  const st = S.draft ? S.draft.status : 'unrated', set = ratedSet(st);
+  $('fStatusText').textContent = statusLabel(st);
+  $('fStatusMenu').querySelectorAll('input').forEach(i => {
+    i.checked = i.value === 'unrated' || i.value === 'all' ? i.value === st : set.includes(i.value);
+  });
+}
+function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open = false; return true; } return false; }
 (() => {
-  const st = $('fStatus');
-  st.innerHTML = ['unrated', 'all', '1', '2', '3', '4', '5', 'rejected'].map(v =>
-    '<option value="' + v + '">' + esc(v === 'unrated' ? t('f_st_unrated') : v === 'all' ? t('f_st_all') : v === 'rejected' ? t('f_st_rejected') : t('f_st_n', {n: v})) + '</option>').join('');
   const D = () => S.draft;
+  const row = (v, label) => '<label class="ddrow"><input type="checkbox" value="' + v + '"><span>' + label + '</span></label>';
+  const star = '<svg class="ico st" aria-hidden="true"><use href="#i-star"/></svg>';
+  $('fStatusMenu').innerHTML = row('unrated', esc(t('f_st_unrated'))) + row('all', esc(t('f_st_all'))) +
+    '<div class="ddhead">' + esc(t('f_st_revision_head')) + '</div>' +
+    ['1', '2', '3', '4', '5'].map(v => row(v, '<span class="stars">' + star.repeat(+v) + '</span>' + esc(t(v === '1' ? 'f_st_one' : 'f_st_n', {n: v})))).join('') +
+    row('rejected', esc(t('f_st_rejected')));
+  $('fStatusMenu').addEventListener('change', e => {
+    const v = e.target.value;
+    if (v === 'unrated' || v === 'all') D().status = v;                                    // the two classic choices stand alone
+    else {
+      const set = new Set(ratedSet(D().status));
+      if (e.target.checked) set.add(v); else set.delete(v);
+      D().status = set.size ? RATED.filter(x => set.has(x)).join(',') : 'unrated';         // nothing ticked: back to the default
+    }
+    drawStatus();                                                                          // the panel's change listener counts anew
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#fStatusDd')) closeStatusMenu(); });
   const numOrNull = v => (v === '' || isNaN(+v)) ? null : +v;
   document.querySelectorAll('input[name=fmedia]').forEach(r => r.addEventListener('change', () => { if (r.checked) D().media = r.value; }));
-  st.addEventListener('change', () => { D().status = st.value; });
   $('fSizeMin').addEventListener('input', () => { D().size_min = numOrNull($('fSizeMin').value); });
   $('fSizeMax').addEventListener('input', () => { D().size_max = numOrNull($('fSizeMax').value); });
   document.querySelectorAll('.quick [data-q]').forEach(b => b.addEventListener('click', () => {
@@ -917,6 +950,7 @@ addEventListener('keydown', e => {
   if (mainMenuOpen()) { if (e.key === 'Escape') { closeMenu(); $('btnMenu').focus(); e.preventDefault(); } return; }   // shortcuts rest while a menu is open
   if (menuOpen()) { if (e.key === 'Escape') { closeUsers(); e.preventDefault(); } return; }
   if (filterOpen()) {                                                                      // ... and while the filter panel is open
+    if (e.key === 'Escape' && closeStatusMenu()) { $('fStatusDd').querySelector('summary').focus(); e.preventDefault(); return; }
     if (e.key === 'Escape' || ((e.key === 'f' || e.key === 'F') && !typing(el))) { closeFilter(); e.preventDefault(); }
     return;
   }

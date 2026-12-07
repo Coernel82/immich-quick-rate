@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Revision: the rating filter is now a dropdown in which any combination of 1-5 stars and "rejected" can be ticked
+  (for example 4 + 5 stars, or 1 star + rejected), to go through photos that are already rated. "Only unrated" stays the
+  default, "all" stays available. The API accepts the choice as a list or as text (`"4,5"`); a single value works as before.
+
 ## [1.0.0] - 2026-12-07
 
 First public release.

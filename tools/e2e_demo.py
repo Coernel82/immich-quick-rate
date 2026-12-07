@@ -41,6 +41,15 @@ def open_section(page, sec):
         page.click("#" + sec + " > summary")
 
 
+def set_status(page, *values):
+    """Choose the rating in the filter panel's dropdown: 'unrated', 'all' or ticks of '1'-'5' / 'rejected' (revision)."""
+    if not page.evaluate("() => document.getElementById('fStatusDd').open"):
+        page.click("#fStatusDd > summary")
+    for v in values:
+        page.click(f"#fStatusMenu input[value='{v}']")
+    page.click("#fStatusDd > summary")
+
+
 def start_server(tag, extra_env=None):
     port = free_port()
     tmp = os.path.join(ROOT, "temp", "e2e-data-" + tag)
@@ -281,7 +290,7 @@ def main():
             assert page.inner_text("#badge") == before and not page.locator("#finder.show").count(), "shortcut fired behind the panel"
             # a draft for the screenshot: several criteria, nothing applied yet
             page.click("#fsMedia label:has(input[value=both])")
-            page.select_option("#fStatus", "all")
+            set_status(page, "all")
             page.click(".quick [data-q=gt10]")
             page.fill("#fDateFrom", "2019-01-01")
             open_section(page, "secCamera")
@@ -303,7 +312,7 @@ def main():
             page.click("#btnFilter")
             page.wait_for_selector("#filter.show")
             page.click("#fsMedia label:has(input[value=video])")
-            page.select_option("#fStatus", "all")
+            set_status(page, "all")
             page.click(".quick [data-q=gt100]")
             until(page, "/\\d/.test(document.getElementById('fCount').textContent)")            # live hit count before applying
             print("live count:", page.inner_text("#fCount"))
@@ -328,7 +337,15 @@ def main():
             page.click("#btnFilter")
             page.wait_for_selector("#filter.show")
             page.click("#fsMedia label:has(input[value=photo])")
-            page.select_option("#fStatus", "1")
+            set_status(page, "1", "rejected")                # revision: tick several ratings ...
+            until(page, "/\\d/.test(document.getElementById('fCount').textContent)")
+            assert "1" in page.inner_text("#fStatusText") and page.locator("#fStatusMenu input:checked").count() == 2
+            page.click("#fStatusDd > summary")
+            page.screenshot(path=os.path.join(ROOT, "temp", "e2e-revision.png"))
+            page.keyboard.press("Escape")                     # Esc closes the dropdown first, the panel stays
+            assert page.locator("#filter.show").count() == 1 and not page.evaluate("() => document.getElementById('fStatusDd').open")
+            set_status(page, "rejected")                      # ... and untick one again: exactly 1 star
+            assert page.locator("#fStatusMenu input:checked").count() == 1
             apply_and_wait()
             until(page, "document.getElementById('chips').textContent.includes('1')")
             until(page, "document.getElementById('badge').textContent.trim().startsWith('\u2605')")
@@ -338,7 +355,7 @@ def main():
             page.click("#btnFilter")
             page.wait_for_selector("#filter.show")
             page.click("#fReset")
-            page.select_option("#fStatus", "all")
+            set_status(page, "all")
             open_section(page, "secMore")
             page.check("#fFavorite")
             apply_and_wait()
@@ -363,7 +380,7 @@ def main():
             page.click("#btnFilter")
             page.wait_for_selector("#filter.show")
             page.click("#fsMedia label:has(input[value=video])")
-            page.select_option("#fStatus", "all")
+            set_status(page, "all")
             apply_and_wait()
             until(page, "document.getElementById('vbadge').textContent.length > 0")
             ranges = []
