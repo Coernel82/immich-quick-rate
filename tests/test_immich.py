@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from immich_quick_rate.immich import REQUIRED_PERMISSIONS, AppError, ImmichBackend
-from tests.helpers import RunningApp
+from tests.helpers import JSON, RunningApp
 
 U1, U2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 A1, A2 = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"
@@ -21,6 +21,7 @@ class FakeImmich(BaseHTTPRequestHandler):
     smart = []         # bodies of /search/smart requests
     ranges = []
     hits = 5
+    refuse_narrow = False
     version = {"major": 3, "minor": 4, "patch": 2}
     protocol_version = "HTTP/1.1"
 
@@ -56,6 +57,13 @@ class FakeImmich(BaseHTTPRequestHandler):
             return False
         if u.path == "/api/users/me":
             return need("user.read") and self.reply(200, {"id": k["id"], "name": k["name"], "email": "x@example.org"})
+        if u.path == "/api/api-keys/k" and method == "PUT":
+            if FakeImmich.refuse_narrow:
+                return self.reply(403, {"message": "Missing required permission: apiKey.update"})
+            if not need("apiKey.update"):
+                return
+            k["perms"] = body["permissions"]
+            return self.reply(200, {"id": "k", "name": body.get("name"), "permissions": k["perms"]})
         if u.path == "/api/api-keys/me":
             return self.reply(200, {"id": "k", "name": "t", "permissions": k["perms"]})
         if u.path == "/api/view/folder/unique-paths":
@@ -184,6 +192,7 @@ class ImmichTests(unittest.TestCase):
         FakeImmich.smart = []
         FakeImmich.ranges = []
         FakeImmich.hits = 5
+        FakeImmich.refuse_narrow = False
         FakeImmich.version = {"major": 3, "minor": 4, "patch": 2}
 
     def backend(self):
@@ -283,6 +292,50 @@ class ImmichTests(unittest.TestCase):
         status, body = app.post_json("/api/accounts/remove", {"id": U1})
         self.assertEqual((status, body["code"]), (400, "last_account"))
         self.assertEqual(app.post_json("/api/accounts/remove", {"id": "nobody"})[0], 400)
+
+    # --- "Remove the rights the app does not need": a key with every right is reduced to the required ones
+    def test_sign_in_with_narrow_reduces_a_key_that_has_all_rights(self):
+        FakeImmich.keys["tok-alex-key"]["perms"] = ["all"]
+        app = self.app()
+        r, raw = app.request("POST", "/api/login", {"key": "tok-alex-key", "narrow": True}, JSON, cookie=False)
+        self.assertEqual((r.status, json.loads(raw)["narrowed"]), (200, "ok"))
+        self.assertEqual(FakeImmich.keys["tok-alex-key"]["perms"], ALL)                  # exactly the required ones, nothing more
+        self.assertIn(("PUT", "/api/api-keys/k", "tok-alex-key"), FakeImmich.calls)      # made with the key itself
+
+    def test_without_the_choice_a_key_is_never_changed(self):
+        FakeImmich.keys["tok-alex-key"]["perms"] = ["all"]
+        app = self.app()
+        r, raw = app.request("POST", "/api/login", {"key": "tok-alex-key"}, JSON, cookie=False)
+        self.assertEqual((r.status, json.loads(raw)["narrowed"]), (200, None))
+        self.assertEqual(FakeImmich.keys["tok-alex-key"]["perms"], ["all"])
+        self.assertFalse([c for c in FakeImmich.calls if c[0] == "PUT" and "api-keys" in c[1]])
+
+    def test_a_key_with_the_listed_rights_is_left_alone_even_if_narrow_is_ticked(self):
+        app = self.app()
+        r, raw = app.request("POST", "/api/login", {"key": "tok-alex-key", "narrow": True}, JSON, cookie=False)
+        self.assertEqual(json.loads(raw)["narrowed"], None)
+        self.assertFalse([c for c in FakeImmich.calls if c[0] == "PUT" and "api-keys" in c[1]])
+
+    def test_if_immich_refuses_the_sign_in_goes_on_and_says_so(self):
+        FakeImmich.keys["tok-alex-key"]["perms"] = ["all"]
+        FakeImmich.refuse_narrow = True
+        app = self.app()
+        r, raw = app.request("POST", "/api/login", {"key": "tok-alex-key", "narrow": True}, JSON, cookie=False)
+        self.assertEqual((r.status, json.loads(raw)["narrowed"]), (200, "failed"))
+        self.assertNotIn("tok-alex-key", raw.decode())
+        self.assertEqual(FakeImmich.keys["tok-alex-key"]["perms"], ["all"])
+
+    def test_add_account_can_reduce_the_key_too_but_not_a_duplicate(self):
+        app = self.app()
+        app.login("tok-alex-key", also=())
+        FakeImmich.keys["tok-sam-key"]["perms"] = ["all"]
+        status, body = app.post_json("/api/accounts", {"key": "tok-sam-key", "narrow": True})
+        self.assertEqual((status, body["narrowed"]), (200, "ok"))
+        self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], ALL)
+        FakeImmich.keys["tok-sam-key"]["perms"] = ["all"]
+        status, body = app.post_json("/api/accounts", {"key": "tok-sam-key", "narrow": True})
+        self.assertEqual((status, body["code"]), (409, "duplicate_account"))
+        self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], ["all"])               # a duplicate's key is not touched
 
     def test_the_owners_key_is_used_for_each_rating(self):
         app = self.app()

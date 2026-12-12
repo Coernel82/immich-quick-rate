@@ -113,11 +113,13 @@ def main():
             assert page.get_attribute("#key", "autocomplete") == "off" and page.get_attribute("#key", "spellcheck") == "false"
             assert page.locator("#howto a").count() == 0                       # IMMICH_PUBLIC_URL is not set in demo mode: no link
             assert page.locator("#demoBox button").count() == 2
+            assert page.locator("#howto .opt").count() == 2 and page.is_checked("#narrow")       # the two ways to give the key its rights; reducing is ticked
             page.click("#scanKey")
             page.set_input_files(".qrbox input[type=file]", os.path.join(ROOT, "immich_quick_rate", "static", "favicon-32.png"))
             until(page, "document.getElementById('key').value === 'demo-alex'")
             assert page.locator(".qrbox").count() == 0 and "Key read" in page.inner_text("#msg")
             page.fill("#key", "")
+            page.evaluate("() => { document.getElementById('msg').textContent = '' }")        # no leftover note in the screenshots
             page.screenshot(path=os.path.join(a.shots, "login.png"))
             page.fill("#key", "not-a-real-key")
             page.click("button[type=submit]")

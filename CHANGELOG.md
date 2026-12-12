@@ -5,7 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
 ### Added
+- Easier API key: on the sign-in page and in "add account" there are now two ways. **Easy:** tick "Select all" in Immich, and Quick Rate
+  reduces the key to exactly the rights it needs right after sign-in (`PUT /api-keys/{id}`, made with the key itself; the key stays
+  the same, but it can never be widened again). **Manual:** tick exactly the listed rights and untick "Remove the rights the app does
+  not need". The app only changes a key that has "all" and only if the box is ticked; if Immich refuses, sign-in goes on and says so.
 - Sign-in by QR code: a "Scan QR code" button next to the key field (login page and "add account") reads the API key with the
   camera, or from a picture, using the browser's own QR reader (`BarcodeDetector`: Chrome, Edge, Safari 17+; the camera needs https or localhost).
   The code is only read in the browser; the key is still checked by Immich when you sign in.
@@ -59,5 +65,6 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Coernel82/immich-quick-rate/releases/tag/v1.0.0

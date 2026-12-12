@@ -1102,7 +1102,7 @@ $('addForm').addEventListener('submit', async ev => {
   btn.disabled = true; $('addMsg').textContent = '';
   try {
     const r = await fetch(BASE + '/api/accounts', {
-      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'immich-quick-rate'}, body: JSON.stringify({key}),
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'immich-quick-rate'}, body: JSON.stringify({key, narrow: $('addNarrow').checked}),
     });
     let j = {};
     try { j = await r.json(); } catch (e) { /* ignore */ }
@@ -1110,7 +1110,8 @@ $('addForm').addEventListener('submit', async ev => {
     if (!r.ok) { $('addMsg').textContent = keyErrorText(r.status, j); $('addKey').select(); btn.disabled = false; return; }
     closeAdd();
     const added = j.users.find(u => u.id === j.added);
-    toast(t('account_added', {name: added ? added.name : ''}));
+    toast(t('account_added', {name: added ? added.name : ''}) + (j.narrowed === 'ok' ? ' · ' + t('key_narrowed') : ''), j.narrowed === 'failed', j.narrowed ? 4500 : 0);
+    if (j.narrowed === 'failed') toast(t('key_narrow_failed'), true, 7000);
     await accountsChanged(j);
   } catch (e) { $('addMsg').textContent = t('login_failed', {msg: e.message}); }
   btn.disabled = false;
@@ -1225,6 +1226,10 @@ async function start() {
     if (!st.immich) { fatal(st.error || t('immich_unreachable'), start); return; }
     S.queue = remember(QUEUE_KEY) || [];
     await loadUsers();
+    try {                              // the sign-in page reduced the key's rights (or tried to): say so once
+      const note = sessionStorage.getItem('iqr_note'); sessionStorage.removeItem('iqr_note');
+      if (note === 'ok') toast(t('key_narrowed'), false, 5000); else if (note === 'failed') toast(t('key_narrow_failed'), true, 8000);
+    } catch (e) { /* no storage */ }
     await loadFilters();
     refreshProgress();
     api('/api/recent').then(r => { S.undo = r.recent.map(x => ({id: x.id, uid: x.uid, path: x.path, old: x.old, new: x.new})).concat(S.undo); }).catch(() => {});

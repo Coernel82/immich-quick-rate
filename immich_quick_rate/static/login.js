@@ -15,11 +15,15 @@ document.getElementById('form').addEventListener('submit', async ev => {
     const r = await fetch(BASE + '/api/login', {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-Requested-With': 'immich-quick-rate'},
-      body: JSON.stringify({key}),
+      body: JSON.stringify({key, narrow: document.getElementById('narrow').checked}),
     });
     let j = {};
     try { j = await r.json(); } catch (e) { /* ignore */ }
-    if (r.ok) { keyInput.value = ''; location.href = BASE + '/'; return; }
+    if (r.ok) {
+      keyInput.value = '';
+      if (j.narrowed) { try { sessionStorage.setItem('iqr_note', j.narrowed); } catch (e) { /* no storage: no note */ } }
+      location.href = BASE + '/'; return;
+    }
     msg.textContent = keyErrorText(r.status, j);
     keyInput.select();
   } catch (e) {

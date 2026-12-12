@@ -26,6 +26,7 @@ SAM = "00000000-aaaa-4000-8000-000000000002"
 # "API keys" of the demo: the login page shows the first two; the third one is valid but lacks permissions
 # (so the error message for missing rights can be tried out and tested)
 DEMO_KEYS = {"demo-alex": (ALEX, "Alex", FULL), "demo-sam": (SAM, "Sam", FULL),
+             "demo-all": (ALEX, "Alex", ["all"]),            # a key with every right: the app can reduce it (not shown on the login page)
              "demo-limited": ("00000000-aaaa-4000-8000-000000000003", "Limited", ["user.read", "asset.view"])}
 DEMO_LOGIN_KEYS = ("demo-alex", "demo-sam")
 
@@ -124,6 +125,7 @@ class DemoBackend:
     def __init__(self):
         self.clip = True                              # False: smart search answers like an Immich without machine learning (tests the fallback)
         self.lock = threading.Lock()
+        self.key_perms = {k: list(v[2]) for k, v in DEMO_KEYS.items()}      # what each key may do now (narrow_key changes it)
         self.assets = {}                              # id -> dict
         self.folder_map = {ALEX: {}, SAM: {}}        # uid -> path -> [asset]
         n = 0
@@ -181,11 +183,19 @@ class DemoBackend:
         known = DEMO_KEYS.get(key) if isinstance(key, str) else None
         if not known:
             raise AppError(401, "Immich does not accept this API key", "bad_key")
-        uid, name, perms = known
-        missing = [p for p in REQUIRED_PERMISSIONS if p not in perms]
+        uid, name, _ = known
+        perms = self.key_perms[key]
+        missing = [p for p in REQUIRED_PERMISSIONS if p not in perms and "all" not in perms]
         if missing:
             raise AppError(403, "The API key lacks permissions: " + ", ".join(missing), "missing_permissions", missing=missing)
         return {"id": uid, "name": name, "perms": perms}
+
+    def narrow_key(self, key):
+        """Like ImmichBackend.narrow_key: a key with ``all`` is reduced to the required permissions."""
+        if key not in self.key_perms or "all" not in self.key_perms[key]:
+            raise AppError(403, "Immich refused: Missing required permission: apiKey.update (demo)", "immich_403")
+        self.key_perms[key] = list(REQUIRED_PERMISSIONS)
+        return list(self.key_perms[key])
 
     @staticmethod
     def _uid(acct):

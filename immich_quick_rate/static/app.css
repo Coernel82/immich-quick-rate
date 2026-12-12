@@ -429,3 +429,10 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .qrcard video{width:100%;max-height:60vh;background:#000;border-radius:var(--r-md);object-fit:cover;aspect-ratio:1/1}
 .qrcard p{margin:0;color:var(--muted);font-size:var(--fs-sm)}
 .qrrow{display:flex;gap:var(--s2);justify-content:flex-end;flex-wrap:wrap}
+
+.msg.ok{color:var(--muted)!important}
+/* the two ways to give the key its rights (sign-in help) */
+.help .opt{margin:var(--s2) 0;padding:var(--s3);border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.help .opt p{margin:4px 0 0;color:var(--muted);font-size:var(--fs-sm);line-height:1.5}
+.narrowrow{display:flex;gap:var(--s2);align-items:flex-start;color:var(--text);font-size:var(--fs-sm);line-height:1.4;cursor:pointer}
+.card .narrowrow input,.keyform .narrowrow input{width:auto;min-height:0;margin-top:2px;flex:none}

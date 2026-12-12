@@ -135,9 +135,25 @@ class App:
         ident = self.b.identify(key)
         return {"id": ident["id"], "name": ident["name"], "key": key, "perms": ident.get("perms")}
 
-    def add_account(self, ses, key):
-        """Check a pasted API key with Immich and add its user to the session."""
+    def narrow_account(self, acct):
+        """The user asked to remove the rights the app does not need: a key with ``all`` is reduced to the required ones (the account
+        record is updated). Returns "ok", "failed" (Immich refused - the key stays as it is, the sign-in goes on) or None (nothing to do)."""
+        perms = acct.get("perms")
+        if not perms or "all" not in perms:
+            return None
+        try:
+            acct["perms"] = self.b.narrow_key(acct["key"])
+            return "ok"
+        except AppError as e:
+            log("Could not reduce the rights of a key:", e.text)       # never the key itself
+            return "failed"
+
+    def add_account(self, ses, key, narrow=False):
+        """Check a pasted API key with Immich and add its user to the session. Returns (account, narrow result)."""
         acct = self.identify_account(key)
+        if ses.account(acct["id"]):                    # a key that is not used is left as it is
+            raise AppError(409, f"{acct['name']} is already signed in", "duplicate_account", name=acct["name"])
+        narrowed = self.narrow_account(acct) if narrow else None
         try:
             added = ses.add_account(acct)
         except ValueError:
@@ -146,7 +162,7 @@ class App:
             raise AppError(409, f"{acct['name']} is already signed in", "duplicate_account", name=acct["name"])
         if isinstance(ses.selected, list):          # the new account takes part right away
             ses.update(selected=ses.selected + [acct["id"]])
-        return acct
+        return acct, narrowed
 
     def api_remove_account(self, ses, d):
         uid = d.get("id")

@@ -58,7 +58,7 @@ class LoginTests(unittest.TestCase):
 
     def test_login_sets_hardened_cookie_and_grants_access(self):
         r, raw = self.app.login(also=())
-        self.assertEqual((r.status, json.loads(raw)), (200, {"ok": True, "name": "Alex"}))
+        self.assertEqual((r.status, json.loads(raw)), (200, {"ok": True, "name": "Alex", "narrowed": None}))
         cookie = r.getheader("Set-Cookie")
         self.assertIn("HttpOnly", cookie)
         self.assertIn("SameSite=Strict", cookie)
@@ -338,6 +338,14 @@ class LoginPageTests(unittest.TestCase):
     def test_link_to_the_key_page_only_with_a_public_url(self):
         _, boot = self.page(immich_public_url="https://photos.example.org")
         self.assertEqual(boot["immich_public_url"], "https://photos.example.org")
+
+    def test_demo_key_with_all_rights_is_reduced_on_request(self):
+        app = RunningApp()
+        self.addCleanup(app.close)
+        r, raw = app.request("POST", "/api/login", {"key": "demo-all", "narrow": True}, JSON, cookie=False)
+        self.assertEqual(json.loads(raw)["narrowed"], "ok")
+        r, raw = app.request("POST", "/api/login", {"key": "demo-all", "narrow": True}, JSON, cookie=False)
+        self.assertEqual(json.loads(raw)["narrowed"], None)            # now it only has the listed rights: nothing left to remove
 
     def test_demo_keys_are_shown_in_demo_mode_only(self):
         _, boot = self.page()

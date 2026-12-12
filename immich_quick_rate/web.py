@@ -392,16 +392,17 @@ class Handler(BaseHTTPRequestHandler):
     def login(self, body):
         ip, key = self.check_key(body)
         acct = self.ask_immich(ip, lambda: self.app.identify_account(key))
+        narrowed = self.app.narrow_account(acct) if body.get("narrow") is True else None
         cookie = self.make_cookie(COOKIE_NAME, self.sessions.create([acct]), self.sessions.lifetime)
         # signing in again replaces an older session of this browser (its keys are deleted)
         self.sessions.destroy(self.get_cookie(COOKIE_NAME))
-        return self.send_json(200, {"ok": True, "name": acct["name"]}, {"Set-Cookie": cookie})
+        return self.send_json(200, {"ok": True, "name": acct["name"], "narrowed": narrowed}, {"Set-Cookie": cookie})
 
     def add_account(self, ses, body):
         ip, key = self.check_key(body)
-        acct = self.ask_immich(ip, lambda: self.app.add_account(ses, key))
+        acct, narrowed = self.ask_immich(ip, lambda: self.app.add_account(ses, key, body.get("narrow") is True))
         out = self.app.api_users(ses)
-        out["added"] = acct["id"]
+        out["added"], out["narrowed"] = acct["id"], narrowed
         return self.send_json(200, out)
 
     def do_GET(self):

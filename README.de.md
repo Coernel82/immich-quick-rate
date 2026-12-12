@@ -25,7 +25,16 @@ Ohne Docker: `cp .env.example .env`, ausfüllen, `python3 server.py --config .en
 
 ## Berechtigungen des API-Schlüssels
 
-Jede Person legt ihren Schlüssel mit genau diesen Berechtigungen an (`all` geht auch, ist aber weit mehr als nötig). Die App prüft sie
+Jede Person legt ihren Schlüssel auf einem von zwei Wegen an:
+
+- **Einfach:** In Immich „Alle auswählen“ anklicken (der Schlüssel bekommt `all`). Auf der Anmeldeseite den Haken bei *Nicht benötigte Rechte
+  entziehen* gesetzt lassen: Direkt nach der Anmeldung verkleinert Quick Rate den Schlüssel auf genau die Berechtigungen unten
+  (`PUT /api-keys/{id}`, mit dem Schlüssel selbst; er bleibt derselbe, kann aber nie wieder erweitert werden – für andere Programme
+  also einen eigenen Schlüssel anlegen).
+- **Manuell** (wenn Sie der App nicht trauen): genau die Berechtigungen unten anhaken und den Haken herausnehmen. Die App ändert den
+  Schlüssel dann nie.
+
+Die App fasst nur einen Schlüssel mit `all` an, und nur bei gesetztem Haken. Lehnt Immich ab, bleiben Sie angemeldet und werden informiert. Die App prüft sie
 bei der Anmeldung und nennt fehlende beim Namen.
 
 <!-- permissions:begin -->

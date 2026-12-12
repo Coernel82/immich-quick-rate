@@ -121,7 +121,14 @@ At start the app only checks that Immich answers (and reads its version). Keys a
 
 ## API key permissions
 
-Every user creates their own key with exactly these permissions (Immich's `all` also works, but gives far more than needed).
+Every user creates their own key, in one of two ways:
+
+- **Easy:** tick Immich's *Select all* (the key gets the permission `all`). Leave *Remove the rights the app does not need* ticked on
+  the sign-in page: right after sign-in Quick Rate reduces the key to exactly the permissions below (`PUT /api-keys/{id}`, made with
+  the key itself; the key stays the same, but it can never be widened again, so use another key for other programs).
+- **Manual** (if you do not trust the app): tick exactly the permissions below and untick that box. The app then never changes the key.
+
+The app only touches a key that has `all`, and only if the box is ticked. If Immich refuses, you are still signed in and are told.
 The login page shows the same list; the app checks it at sign-in and names missing permissions.
 
 <!-- permissions:begin -->

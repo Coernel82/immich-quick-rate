@@ -158,6 +158,21 @@ class ImmichBackend:
         name = me.get("name") if isinstance(me.get("name"), str) and me["name"].strip() else me.get("email")
         return {"id": uid, "name": str(name or "user")[:100], "perms": perms}
 
+    def narrow_key(self, key):
+        """Reduce a key that has the permission ``all`` to exactly REQUIRED_PERMISSIONS (PUT /api-keys/{id}, made with the key itself:
+        ``all`` includes apiKey.update). The key itself, its secret and its name stay the same; a key can never widen itself again.
+        Returns the new permission list. Raises AppError."""
+        info = self._json_raw(key, "GET", "/api-keys/me", timeout=15) or {}
+        kid = info.get("id")
+        if not isinstance(kid, str) or not kid:
+            raise AppError(502, "Immich did not return the key's id", "immich_response")
+        body = {"permissions": list(REQUIRED_PERMISSIONS)}
+        if isinstance(info.get("name"), str) and info["name"]:
+            body["name"] = info["name"]
+        out = self._json_raw(key, "PUT", "/api-keys/" + urllib.parse.quote(kid, safe=""), body, timeout=15) or {}
+        perms = out.get("permissions")
+        return [p for p in perms if isinstance(p, str)] if isinstance(perms, list) else list(REQUIRED_PERMISSIONS)
+
     @staticmethod
     def can(acct, perm):
         """Does the account's key have the permission? (Unknown = assume yes; a refusal is reported when used.)"""

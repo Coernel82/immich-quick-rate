@@ -36,12 +36,16 @@ function renderKeyHelp(el) {
   const mk = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
   const ol = mk('ol', undefined, 'steps');
   for (const k of ['key_step1', 'key_step2', 'key_step3', 'key_step4']) ol.appendChild(mk('li', t(k)));
-  const perms = mk('li', t('key_step5'));
+  const rights = mk('li', t('key_rights_title'));
+  const easy = mk('div', undefined, 'opt');
+  easy.append(mk('strong', t('key_opt_easy_title')), mk('p', t('key_opt_easy')));
+  const manual = mk('div', undefined, 'opt');
+  manual.append(mk('strong', t('key_opt_manual_title')), mk('p', t('key_opt_manual')));
   const ul = mk('ul', undefined, 'perms');
   for (const p of BOOT.permissions) { const li = document.createElement('li'); li.appendChild(mk('code', p)); ul.appendChild(li); }
-  perms.appendChild(ul);
-  perms.appendChild(mk('span', t('key_perms_all'), 'permnote'));
-  ol.appendChild(perms);
+  manual.appendChild(ul);
+  rights.append(easy, manual);
+  ol.appendChild(rights);
   ol.appendChild(mk('li', t('key_step6')));
   const out = [mk('h2', t('key_howto_title'), 'howto'), ol];
   if (BOOT.immich_public_url) {           // address configured by the operator (IMMICH_PUBLIC_URL)
@@ -95,7 +99,7 @@ const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
 function setupQrScan(input, button, msg) {
   const supported = 'BarcodeDetector' in window;
   let detector = null, stream = null, timer = 0, box = null;
-  const say = text => { if (msg) msg.textContent = text || ''; };
+  const say = (text, ok) => { if (msg) { msg.textContent = text || ''; msg.classList.toggle('ok', !!ok); } };
   const close = () => {
     clearInterval(timer); timer = 0;
     if (stream) { stream.getTracks().forEach(k => k.stop()); stream = null; }
@@ -106,7 +110,7 @@ function setupQrScan(input, button, msg) {
   const take = raw => {               // a decoded text: accept it only if it looks like a key
     const text = String(raw || '').trim();
     if (!KEY_SHAPE.test(text)) { say(t('key_scan_invalid')); return false; }
-    input.value = text; close(); say(t('key_scan_done')); input.focus();
+    input.value = text; close(); say(t('key_scan_done'), true); input.focus();
     return true;
   };
   const read = async source => {
