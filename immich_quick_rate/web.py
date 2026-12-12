@@ -128,6 +128,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        renew, self._renew_cookie = getattr(self, "_renew_cookie", None), None
+        if renew and "Set-Cookie" not in (headers or {}):
+            self.send_header("Set-Cookie", renew)
         for item in (headers or {}).items():
             k, v = item
             if isinstance(v, list):
@@ -213,7 +216,12 @@ class Handler(BaseHTTPRequestHandler):
             resp.close()
 
     def current_session(self):
-        return self.sessions.get(self.get_cookie(COOKIE_NAME))
+        raw = self.get_cookie(COOKIE_NAME)
+        ses = self.sessions.get(raw)
+        if ses is not None and ses.renewed:            # the lifetime was extended: the browser's cookie gets the same new lifetime
+            ses.renewed = False
+            self._renew_cookie = self.make_cookie(COOKIE_NAME, raw, self.sessions.lifetime)
+        return ses
 
     def check_csrf(self):
         """Writing requests need a JSON body, the custom header (which a cross-site form cannot set) and,

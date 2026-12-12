@@ -18,6 +18,7 @@ from collections import deque
 COOKIE_NAME = "immich_quick_rate_session"
 MAX_ACCOUNTS = 8              # Immich accounts (API keys) per session
 STATE_SAVE_EVERY = 5          # seconds between writes of the position while browsing within a folder
+RENEW_AFTER = 86400            # a used session is extended at most once a day
 MAX_SESSIONS = 500            # sessions kept in total; the oldest go first
 # An Immich API key is printable ASCII without blanks. Anything else is refused before it is used in a header
 # (so a malformed value can never end up in an exception text or a log line).
@@ -42,6 +43,7 @@ class Session:
         self.filters = data.get("filters")            # criteria dict (see filters.py) or None
         self.state = data.get("state") if isinstance(data.get("state"), dict) else {}
         self._state_saved = 0.0
+        self.renewed = False                          # set when the lifetime was just extended (the cookie is renewed, too)
 
     def as_dict(self):
         return {"created": self.created, "expires": self.expires, "accounts": self.accounts, "selected": self.selected,
@@ -91,7 +93,7 @@ class Session:
 class SessionStore:
     """Sessions in memory, mirrored to ``sessions.json`` (atomic write, mode 0600) so that they survive restarts."""
 
-    def __init__(self, data_dir, session_days=30):
+    def __init__(self, data_dir, session_days=365):
         self.lifetime = session_days * 86400
         self.dir = data_dir
         self.path = os.path.join(data_dir, "sessions.json")
@@ -201,6 +203,11 @@ class SessionStore:
                 del self._sessions[s.sid]
                 self._save()
                 return None
+            now = now or time.time()
+            if s.expires - now < self.lifetime - RENEW_AFTER:      # in use: the lifetime starts anew, so an active browser is never signed out
+                s.expires = now + self.lifetime
+                s.renewed = True
+                self._save()
             return s
 
     def destroy(self, cookie):

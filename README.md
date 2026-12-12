@@ -108,7 +108,7 @@ Everything is configured through environment variables; a `KEY=VALUE` file can b
 | `BASE_PATH` | *(empty)* | Sub-path when a reverse proxy serves the app below e.g. `/rate`. The proxy may or may not strip the prefix. |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client address (sign-in brake). Only enable behind your own reverse proxy. |
 | `COOKIE_SECURE` | `auto` | `auto` sets the `Secure` flag when `X-Forwarded-Proto: https` is present; or `true` / `false`. |
-| `SESSION_DAYS` | `30` | Lifetime of a session. |
+| `SESSION_DAYS` | `365` | Lifetime of a session (1-400). It starts anew whenever the session is used, so you stay signed in. |
 | `PATH_STRIP_PREFIXES` | *(empty)* | Comma-separated path prefixes hidden in the folder display (e.g. `/mnt/photos/`). |
 | `IMMICH_VERIFY_TLS` | `true` | Set `false` to accept a self-signed certificate on an `https://` Immich URL. |
 | `STARTUP_WAIT` | `60` | Seconds to wait for Immich at startup (both containers starting together). |
@@ -258,7 +258,7 @@ Immich Quick Rate itself never changes your files and writes only to its own dat
 Everybody signs in with their **own Immich API key**: Immich -> profile picture -> *Account settings* -> *API keys* -> *New API
 key* -> name (e.g. "Immich Quick Rate") -> tick the [permissions above](#api-key-permissions) -> copy and paste. The key is
 kept **only on the server**, in a session (`sessions.json`, mode 0600); the browser gets just a signed random session id
-(cookie, 30 days, survives restarts). *Sign out* deletes the session including the key.
+(cookie, renewed on every use, survives restarts and closing the browser). *Sign out* deletes the session including the key.
 
 In Immich a rating can only be changed on **your own** photos. Via the menu (*Add another account*) a session can hold several
 accounts, for example you and your partner; the people selector at the top (shown with two or more accounts) decides whose

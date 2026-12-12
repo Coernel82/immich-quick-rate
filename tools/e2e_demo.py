@@ -316,8 +316,8 @@ def main():
             until(page, "document.querySelector('#cmpGrid .tile.active').dataset.k === '3'")
             assert page.locator("#cmpGrid .tile.active").count() == 1 and page.inner_text("#pos").strip().startswith("1 /")
             page.keyboard.press("3")                                   # the last tile: the app leaves the group for the next photo (a single one)
-            until(page, "document.querySelectorAll('#cmpGrid .tile').length === 1 && document.getElementById('cmpHead').textContent.includes('No similar')")
-            assert page.inner_text("#pos").strip().startswith("5 /"), page.inner_text("#pos")
+            until(page, "document.querySelectorAll('#cmpGrid .tile').length === 3")         # photo 5 has no similar ones: skipped
+            assert page.inner_text("#pos").strip().startswith("6 /"), page.inner_text("#pos")
             time.sleep(0.8)
             assert page.is_hidden("#banner")                           # all five ratings were saved
             page.keyboard.press("Escape")                              # Esc leaves the mode: the normal view with the photo again
@@ -327,7 +327,7 @@ def main():
             until(page, "document.getElementById('stage').classList.contains('cmp')")
             page.keyboard.press(" ")
             until(page, "document.querySelectorAll('#cmpGrid .tile').length === 3")
-            assert page.inner_text("#pos").strip().startswith("6 /"), page.inner_text("#pos")
+            assert page.inner_text("#pos").strip().startswith("1 /"), page.inner_text("#pos")      # the rest of the folder has no similar photos: the next folder
             page.click("#btnCompare")                                  # the button toggles, too
             until(page, "!document.getElementById('stage').classList.contains('cmp')")
             page.reload()                                              # the choice is remembered ...

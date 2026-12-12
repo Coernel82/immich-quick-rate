@@ -97,7 +97,7 @@ nichts wird gespeichert. Nötiges Recht ist `asset.view` – das hat der Schlüs
   `.xmp`-Sidecar-Datei neben das Original schreiben (Sidecar-Job) – bitte vorher prüfen, ob das gewünscht ist.
 - Die App kann nichts löschen (keine Löschrechte nötig). Gelöscht wird später in Immich selbst.
 - **Sicherheit:** Jede Person meldet sich mit ihrem eigenen Immich-Schlüssel an. Der Schlüssel liegt **nur auf dem Server**
-  (`sessions.json` im Datenverzeichnis, Rechte 0600; der Browser bekommt nur ein signiertes Sitzungs-Cookie, 30 Tage), wird nie
+  (`sessions.json` im Datenverzeichnis, Rechte 0600; der Browser bekommt nur ein signiertes Sitzungs-Cookie; die Sitzung verlängert sich bei jeder Nutzung, man bleibt also angemeldet, auch nach dem Schließen des Browsers), wird nie
   protokolliert und beim Abmelden gelöscht; in Immich lässt er sich jederzeit widerrufen. Alles, was der Server zwischenspeichert,
   ist je Immich-Benutzer getrennt; Fotos fremder Konten sind nicht erreichbar. Von außen nur hinter HTTPS-Reverse-Proxy
   erreichbar machen; das Datenverzeichnis (mit den Schlüsseln) nicht in Backups. Bremse gegen Raten, CSRF-Schutz.

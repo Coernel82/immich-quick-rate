@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Compare mode skips photos and folders without similar photos after a finished group (it stops with a hint when it has been round the whole library).
+- Sessions renew themselves on use (default `SESSION_DAYS` 365, up to 400): an active browser is never signed out, also not after closing it.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

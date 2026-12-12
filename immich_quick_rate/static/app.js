@@ -530,8 +530,10 @@ function cmpNextTarget() {
   for (let k = S.i + 1; k < imgs.length; k++) if (isTarget(imgs[k]) && !ids.has(imgs[k].id)) return k;
   return -1;
 }
+// After a finished group the photos (and folders) without similar ones are skipped: m.skip is {seen: paths of the folders already left}
 async function cmpLeave(notify) {
   if (!S.folder) return;
+  if (!S.cmp.skip) S.cmp.skip = {seen: new Set()};
   const k = cmpNextTarget();
   if (k >= 0) go(k); else await nextFolder(S.folder.path, false, notify);
 }
@@ -545,7 +547,7 @@ function cmpToggle(force) {
   if (on === m.on || S.locked) return;
   const x = cmpActive();
   m.on = on; remember(CMP_KEY, on);
-  m.ref = null;                           // a new start: the group is built (or taken from the cache) again
+  m.ref = null; m.skip = null;            // a new start: the group is built (or taken from the cache) again
   const k = !on && x && S.folder ? S.folder.images.findIndex(b => b.id === x.id) : -1;
   if (k >= 0) go(k); else if (S.folder) render(); else cmpSync(null);      // leaving: the photo that was active is the current one
 }
@@ -556,7 +558,7 @@ function cmpSync(c) {
   $('btnCompare').classList.toggle('on', m.on); $('btnCompare').setAttribute('aria-pressed', String(m.on));
   $('stage').classList.toggle('cmp', on); $('cmp').hidden = !on;
   m.view = on;
-  if (!on) { m.ref = null; return false; }
+  if (!on) { m.ref = null; m.skip = null; return false; }
   if (m.ref !== c.id) cmpOpen(c); else cmpDraw();
   return true;
 }
@@ -573,6 +575,7 @@ async function fetchSimilar(c, path) {   // the answer is cached whatever happen
 function cmpOpen(c) {
   const m = S.cmp, ref = c.id, f = S.folder;
   m.ref = ref; m.done = new Set(); m.active = 0; m.failed = false;
+  if (m.skip && m.skip.seen.has(f.path)) { m.skip = null; toast(t('cmp_skip_end'), false, 5000); }       // came round to a folder already passed: nothing similar anywhere
   const hit = m.cache.get(ref);
   if (hit) { cmpShow(hit); return; }
   m.loading = true; m.source = null; m.fallback = null;
@@ -588,6 +591,13 @@ function cmpOpen(c) {
 }
 function cmpShow(r) {
   const m = S.cmp;
+  if (m.skip && r.images.length < 2) {      // nothing similar to this photo: on to the next one (or folder) without stopping
+    m.loading = false; m.items = r.images;
+    const k = cmpNextTarget();
+    if (k >= 0) go(k); else { m.skip.seen.add(S.folder.path); nextFolder(S.folder.path, false, false); }
+    return;
+  }
+  m.skip = null;
   m.loading = false; m.items = r.images;
   for (const q of S.queue) for (const x of m.items) if (x.id === q.id) x.rating = q.rating;       // ratings not saved yet beat what the server knew
   m.source = r.source; m.window = r.window; m.gap = r.gap; m.fallback = r.fallback;

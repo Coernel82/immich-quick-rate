@@ -46,6 +46,17 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(st.get(c, now=1000 + 86400 + 5))
         self.assertEqual(st.count(), 0)                                      # an expired session is removed when seen
 
+    def test_use_renews_the_session(self):
+        st = self.store(session_days=10)
+        c = st.create([ACCT], now=1000)
+        day = 86400
+        s = st.get(c, now=1000 + 3600)
+        self.assertFalse(s.renewed)                                          # less than a day: nothing to do
+        s = st.get(c, now=1000 + 2 * day)
+        self.assertTrue(s.renewed)
+        self.assertIsNotNone(st.get(c, now=1000 + 11 * day))                 # would have expired without the use at day 2
+        self.assertIsNone(st.get(c, now=1000 + 40 * day))
+
     def test_survive_restart_and_hold_state(self):
         st = self.store()
         c = st.create([ACCT, ACCT2])

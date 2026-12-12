@@ -30,7 +30,7 @@ class Config:
     base_path: str = ""             # e.g. "/rate" when served below a sub-path by a reverse proxy
     trust_proxy: bool = False       # use X-Forwarded-For for the client address (login throttle)
     cookie_secure: str = "auto"     # "auto" (follow X-Forwarded-Proto), "true", "false"
-    session_days: int = 30
+    session_days: int = 365
     strip_prefixes: list = field(default_factory=list)   # path prefixes hidden in the folder display
     startup_wait: int = 60          # seconds to wait for Immich at startup
     similar_window_minutes: int = 15    # compare mode: similar photos must be taken within +- this many minutes of the reference
@@ -155,7 +155,7 @@ def load(argv_overrides=None, env=None):
         errors.append("COOKIE_SECURE must be auto, true or false.")
     else:
         c.cookie_secure = secure
-    for attr, name, lo, hi in (("session_days", "SESSION_DAYS", 1, 365), ("startup_wait", "STARTUP_WAIT", 0, 3600),
+    for attr, name, lo, hi in (("session_days", "SESSION_DAYS", 1, 400), ("startup_wait", "STARTUP_WAIT", 0, 3600),
                                ("similar_window_minutes", "SIMILAR_WINDOW_MINUTES", 1, 1440), ("similar_max", "SIMILAR_MAX", 2, 16),
                                ("series_gap_seconds", "SERIES_GAP_SECONDS", 1, 600)):
         try:

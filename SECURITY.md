@@ -13,7 +13,7 @@ reproduce the problem and what an attacker could do. You will get an answer with
 - The key is stored **only on the server**, in a session record (`sessions.json` in the data directory, mode 0600, written
   atomically). The browser only gets a cookie with a random session id, signed with a server secret (`session.key`,
   `HttpOnly`, `SameSite=Strict`, `Secure` when HTTPS is detected). The key is never logged and never put into a URL, an
-  error message or a response to the browser. Sessions last 30 days (`SESSION_DAYS`), survive restarts and are cleaned up
+  error message or a response to the browser. Sessions last 365 days (`SESSION_DAYS`) from the last use, survive restarts and are cleaned up
   when they expire. A logout deletes the session including its keys. The user can revoke the key in Immich at any time.
 - Several accounts can be added to one session (for example partners who rate each other's photos on one screen). Each
   request towards Immich uses a key of the signed-in session, and a rating uses the key of the photo's owner. Nothing that is
