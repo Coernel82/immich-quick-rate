@@ -1,2 +1,2 @@
 """Immich Quick Rate - rate your Immich photos quickly, folder by folder."""
-__version__ = "1.1.0"
+__version__ = "1.1.1"

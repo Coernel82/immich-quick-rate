@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-12
+
 ### Changed
 - Compare mode skips photos and folders without similar photos after a finished group (it stops with a hint when it has been round the whole library).
 - Sessions renew themselves on use (default `SESSION_DAYS` 365, up to 400): an active browser is never signed out, also not after closing it.
@@ -69,6 +71,7 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Coernel82/immich-quick-rate/releases/tag/v1.0.0
