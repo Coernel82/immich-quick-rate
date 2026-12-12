@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `tools/pi/`: optional updater (systemd timer) that installs new GitHub releases automatically, with health check and roll-back.
+
 ## [1.1.1] - 2026-12-12
 
 ### Changed

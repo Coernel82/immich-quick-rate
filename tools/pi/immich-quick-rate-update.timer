@@ -1,0 +1,10 @@
+[Unit]
+Description=Immich Quick Rate: look for a new release every hour
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

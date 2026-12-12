@@ -323,3 +323,11 @@ python tools/e2e_demo.py                    # browser test in demo mode; regener
 ## License
 
 [MIT](LICENSE). Not affiliated with or endorsed by the Immich project; *Immich* is a trademark of its owners.
+
+## Automatic updates (optional, systemd)
+
+`tools/pi/` holds a small updater that installs every new GitHub release by itself: `update.sh` (install as
+`/usr/local/bin/immich-quick-rate-update`, adjust `APP`, `OWNER`, `SERVICE`, `HEALTH_URL` through the environment if your paths differ) and a
+systemd service and timer (`/etc/systemd/system/`, then `systemctl enable --now immich-quick-rate-update.timer`; checks hourly).
+Only releases are installed, the previous version stays in `prev/`, and if the app does not answer after the restart the old version is put back.
+
