@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
+### Added
+- Owner filter: with several accounts the filter panel has a section "Owner of the photos" (the accounts whose photos are shown, not people in the photos). It is the same choice as the users menu; a chip shows it while not everybody is selected, and removing the chip selects all again.
+
 ### Added
 - `tools/pi/`: optional updater (systemd timer) that installs new GitHub releases automatically, with health check and roll-back.
 
@@ -74,7 +79,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Coernel82/immich-quick-rate/releases/tag/v1.0.0

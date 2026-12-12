@@ -780,6 +780,7 @@ function renderUsers() {
   $('btnUsers').hidden = S.users.length < 2;       // a single user needs no selection
   $('usersLbl').textContent = S.users.length ? usersLabel() : t('users_btn');
   $('btnUsers').title = t('users_title') + ': ' + S.users.filter(p => p.selected).map(p => p.name).join(', ');
+  if (S.filters) renderFilterState();
   $('usersMenu').innerHTML = S.users.map(p =>
     '<div class="urow"><label><input type="checkbox" data-id="' + esc(p.id) + '"' + (p.selected ? ' checked' : '') + '><span>' + esc(p.name) + '</span></label>' +
     (S.users.length > 1 ? '<button type="button" class="rm" data-rm="' + esc(p.id) + '" title="' + esc(t('account_remove', {name: p.name})) +
@@ -896,6 +897,8 @@ function chips(f) {
   for (const k of ['people', 'albums', 'tags'])
     for (const it of f[k]) add(it.name || '?', c => { c[k] = c[k].filter(x => x.id !== it.id); });
   if (f.favorite) add(t('chip_fav'), c => { c.favorite = false; });
+  if (S.users.length > 1 && S.users.some(u => !u.selected))        // the owners are the selected accounts (the same choice as the users menu)
+    out.push({owner: true, label: t('chip_owner', {names: S.users.filter(u => u.selected).map(u => u.name).join(', ')}), reset: () => {}});
   if (f.name) add(t('chip_name', {s: f.name}), c => { c.name = ''; });
   return out;
 }
@@ -911,9 +914,16 @@ function renderFilterState() {
 }
 $('chips').addEventListener('click', e => {
   if (S.locked) return;
-  if (e.target.closest('#chipsReset')) { applyFilters(clone(S.defaults)); return; }
-  const x = e.target.closest('.x[data-k]');
-  if (x) { const c = clone(S.filters); chipList[+x.dataset.k].reset(c); applyFilters(c); }
+  const x = e.target.closest('.x[data-k]'), all = e.target.closest('#chipsReset');
+  if (!x && !all) return;
+  const owner = all ? S.users.some(u => !u.selected) : chipList[+x.dataset.k].owner;
+  if (owner) for (const u of S.users) u.selected = true;
+  (async () => {
+    if (owner) await applySelection();
+    if (all) applyFilters(clone(S.defaults), owner);
+    else if (owner) { renderFilterState(); }
+    else { const c = clone(S.filters); chipList[+x.dataset.k].reset(c); applyFilters(c); }
+  })();
 });
 function busy(on) { $('busyText').textContent = on ? t('f_loading') : ''; $('busy').classList.toggle('show', on); }
 async function applyFilters(f, refresh) {
@@ -951,6 +961,9 @@ function fillPanel() {
   $('fMake').value = D.make; $('fModel').value = D.model; $('fCountry').value = D.country; $('fCity').value = D.city;
   $('fName').value = D.name; $('fFavorite').checked = D.favorite;
   for (const k of ['people', 'albums', 'tags']) drawPicker(k);
+  $('fsOwners').hidden = S.users.length < 2;
+  $('fOwners').innerHTML = S.users.map(u => '<label class="check"><input type="checkbox" data-id="' + esc(u.id) + '"' + (u.selected ? ' checked' : '') +
+    '><span>' + esc(u.name) + '</span></label>').join('');
 }
 function userName(id) { const u = S.users.find(x => x.id === id); return u ? u.name : ''; }
 function drawPicker(kind) {
@@ -1078,7 +1091,18 @@ function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open =
       drawPicker(kind);
     });
   });
-  $('fApply').onclick = () => applyFilters(S.draft, JSON.stringify(S.draft) === JSON.stringify(S.filters));
+  $('fApply').onclick = async () => {
+    const boxes = [...$('fOwners').querySelectorAll('input')];
+    let owners = false;
+    if (boxes.length) {                                          // the owners (= selected accounts) are applied first, the other criteria then
+      if (!boxes.some(b => b.checked)) { toast(t('users_min')); return; }
+      for (const u of S.users) u.selected = boxes.find(b => b.dataset.id === u.id).checked;
+      const before = S.applied;
+      await applySelection();
+      owners = S.applied !== before;
+    }
+    applyFilters(S.draft, owners || JSON.stringify(S.draft) === JSON.stringify(S.filters));
+  };
   $('fReset').onclick = () => { S.draft = clone(S.defaults); fillPanel(); fillList('dlModels', 'models', ''); fillList('dlCities', 'cities', ''); scheduleCount(); };
   $('fClose').onclick = closeFilter;
   $('btnFilter').onclick = openFilter;

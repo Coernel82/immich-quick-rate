@@ -555,6 +555,25 @@ def main():
             until(page, "document.getElementById('path').textContent.includes('Ski trip')")
             print("after selecting only Sam:", page.inner_text("#path"))
 
+            # --- owner filter in the filter panel (the same choice as the users menu): a chip shows it, the panel can change it
+            assert "Owner:" in page.inner_text("#chips"), page.inner_text("#chips")
+            page.click("#btnFilter")
+            page.wait_for_selector("#filter.show")
+            assert page.is_visible("#fsOwners") and page.locator("#fOwners input").count() == 2 and page.locator("#fOwners input:checked").count() == 1
+            page.check("#fOwners input >> nth=0")
+            page.click("#fApply")
+            until(page, "!document.getElementById('filter').classList.contains('show') && !document.getElementById('busy').classList.contains('show')")
+            until(page, "!document.getElementById('chips').textContent.includes('Owner:')")
+            assert page.locator("#usersMenu input:checked").count() == 2
+            page.click("#btnFilter")
+            page.wait_for_selector("#filter.show")
+            page.uncheck("#fOwners input >> nth=1")
+            page.click("#fApply")
+            until(page, "document.getElementById('chips').textContent.includes('Owner:')")
+            page.click("#chips .x")                                    # removing the chip selects everybody again
+            until(page, "!document.getElementById('chips').textContent.includes('Owner:')")
+            assert page.locator("#usersMenu input:checked").count() == 2
+
             assert not errors, errors        # no JS errors, no CSP violations
             # --- remove an account: Sam goes, only Alex is left (and the key of Sam is gone from the session)
             page.click("#btnUsers")
