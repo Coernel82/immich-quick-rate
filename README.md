@@ -25,6 +25,10 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 |---|---|---|---|
 | ![Light theme](docs/screenshot-desktop-light.png) | ![Neighbours](docs/screenshot-neighbours.png) | ![Shortcuts](docs/screenshot-shortcuts.png) | ![Video](docs/screenshot-video.png) |
 
+| Compare similar photos (`C`) |
+|---|
+| ![Compare similar photos](docs/screenshot-compare.png) |
+
 | Sign-in with your own API key | Add another account |
 |---|---|
 | ![Login](docs/login.png) | ![Add account](docs/add-account.png) |
@@ -45,6 +49,8 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - Rate with `1`-`5` (keyboard, click or tap) and you land on the next unrated photo, then on the next folder with unrated photos.
 - Undo (`U`), remove a rating (`0`), browse (`←` `→` or swipe), skip (`Space`), search for a folder (`O`).
 - **Videos** play in the app (`K` or a click; see [Videos](#videos)) and can be rated like photos.
+- **Compare similar photos** (`C`): the photo is shown together with the photos that look like it (near-duplicates, bursts) as a grid,
+  so you can rate the best one highest and the rest lower - see [Compare mode](#compare-mode).
 - **Filters** (`F`) to rate more selectively, e.g. "all 1-star photos once more before deleting them", "videos larger than
   100 MB", "photos of one camera or place" - see [Filters](#filters).
 - Progress: photos rated today, and rated of total (of the filtered set while a filter is active).
@@ -106,6 +112,9 @@ Everything is configured through environment variables; a `KEY=VALUE` file can b
 | `PATH_STRIP_PREFIXES` | *(empty)* | Comma-separated path prefixes hidden in the folder display (e.g. `/mnt/photos/`). |
 | `IMMICH_VERIFY_TLS` | `true` | Set `false` to accept a self-signed certificate on an `https://` Immich URL. |
 | `STARTUP_WAIT` | `60` | Seconds to wait for Immich at startup (both containers starting together). |
+| `SIMILAR_WINDOW_MINUTES` | `15` | [Compare mode](#compare-mode): a photo counts as similar only if it was taken within this many minutes (1-1440) before or after the current one. |
+| `SIMILAR_MAX` | `8` | Compare mode: largest group, the current photo included (2-16). |
+| `SERIES_GAP_SECONDS` | `10` | Compare mode without smart search: the largest gap in seconds (1-600) between two shots of a burst. |
 
 At start the app only checks that Immich answers (and reads its version). Keys are checked when somebody signs in
 (`GET /api-keys/me` for the permissions, `GET /users/me` for the user).
@@ -124,7 +133,7 @@ The login page shows the same list; the app checks it at sign-in and names missi
 | `asset.update` | write the rating (PUT /assets/{id}) |
 | `asset.statistics` | overall progress numbers (POST /search/statistics) |
 | `stack.read` | hide non-primary stack members (GET /stacks) |
-| `asset.read` | filters: search photos (POST /search/metadata) and camera / place suggestions |
+| `asset.read` | filters and compare mode: search photos (POST /search/metadata, /search/smart) and camera / place suggestions |
 | `person.read` | filters: choose people |
 | `album.read` | filters: choose albums |
 | `tag.read` | filters: choose tags |
@@ -173,6 +182,29 @@ since Immich 3.2). How it works:
   without them the Filter button is hidden and the app works as before.
 - Videos can be rated and played in the app (see [Videos](#videos)); `Video 0:32` marks them.
 
+## Compare mode
+
+Press `C` (or the button left of the filter button) to switch the mode on or off; the choice is remembered in the browser. While it is
+on, the stage shows the current photo together with the photos that are similar to it as a grid of large tiles. The tile with the
+accent outline is the active one: `1`-`5`, `0`, the star buttons and the clear button rate *it*, `←` `→` (or a swipe) and a click move
+the active tile. After a rating the next tile that is still to do becomes active; when all are rated the app moves on to the next photo
+to work on that is not in the group (or the next folder), and its group appears. `Space` skips the whole group, `U` undoes the last
+rating in place, `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
+capture time, the file name, the rating and, for a photo of another folder, the folder name.
+
+How "similar" is decided:
+
+- **Immich smart search (CLIP).** The app asks Immich for the photos most similar to the current one (`POST /search/smart` with the photo
+  as query, the 200 most similar photos of the whole library, own photos only, no videos, with the same `asset.read` permission as the
+  filters). Immich returns no similarity value, so the cut-off is that pool: a photo counts as similar if it is among those 200 **and**
+  was taken within `SIMILAR_WINDOW_MINUTES` of the current one. At most `SIMILAR_MAX` photos are shown, the most similar first. With
+  several accounts selected, the other accounts' own photos can be part of the group too.
+- **Bursts (fallback).** Without smart search (Immich's machine learning is switched off, an older Immich, or the key lacks
+  `asset.read`) the group is the series of the same folder around the current photo whose shots follow each other at most
+  `SERIES_GAP_SECONDS` apart; the header then says so. After a failed smart search the app stays with bursts for ten minutes.
+
+Ratings are saved like in the normal view, with the photo's own owner key and folder, also for a member from another folder.
+
 ## Keyboard shortcuts
 
 | Key | Action |
@@ -187,6 +219,7 @@ since Immich 3.2). How it works:
 | `U` or `Backspace` | undo the last rating (restores the old value and jumps back; works after a reload, too) |
 | `O` or `/` | search for a folder and jump there |
 | `F` | open the filter panel (`Esc` closes it) |
+| `C` | compare mode on / off (`Esc` leaves it): the keys `1`-`5`, `0`, `←` `→`, `Space` and `U` then act on the group, see [Compare mode](#compare-mode) |
 | Skip button | next unrated photo without rating |
 
 ## Videos

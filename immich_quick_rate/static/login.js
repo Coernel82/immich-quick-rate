@@ -2,6 +2,7 @@
 renderKeyHelp(document.getElementById('howto'));
 const keyInput = document.getElementById('key');
 setupKeyField(keyInput, document.getElementById('toggleKey'), document.getElementById('demoBox'));
+setupQrScan(keyInput, document.getElementById('scanKey'), document.getElementById('msg'));
 document.getElementById('form').addEventListener('submit', async ev => {
   ev.preventDefault();
   const msg = document.getElementById('msg');

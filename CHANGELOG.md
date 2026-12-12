@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Sign-in by QR code: a "Scan QR code" button next to the key field (login page and "add account") reads the API key with the
+  camera, or from a picture, using the browser's own QR reader (`BarcodeDetector`: Chrome, Edge, Safari 17+; the camera needs https or localhost).
+  The code is only read in the browser; the key is still checked by Immich when you sign in.
+- Compare mode (`C`, button next to the filter button): the stage shows the current photo together with the photos that are similar to it
+  as a grid and the rating keys act on the active tile; when all are rated the app goes on to the next photo that is not in the group.
+  Similarity: Immich's smart search (CLIP; the 200 most similar photos of the library, own photos only) combined with a time window
+  (`SIMILAR_WINDOW_MINUTES`, default 15); without smart search, bursts of the same folder (`SERIES_GAP_SECONDS`, default 10). The group
+  holds at most `SIMILAR_MAX` (default 8) photos. New endpoint `GET /api/similar`; no new API key permission is needed (`asset.read`).
+  The demo has a burst folder (City break) to try it.
 - Revision: the rating filter is now a dropdown in which any combination of 1-5 stars and "rejected" can be ticked
   (for example 4 + 5 stars, or 1 star + rejected), to go through photos that are already rated. "Only unrated" stays the
   default, "all" stays available. The API accepts the choice as a list or as text (`"4,5"`); a single value works as before.

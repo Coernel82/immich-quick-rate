@@ -20,7 +20,7 @@ REQUIRED_PERMISSIONS = {
     "asset.update": "write the rating (PUT /assets/{id})",
     "asset.statistics": "overall progress numbers (POST /search/statistics)",
     "stack.read": "hide non-primary stack members (GET /stacks)",
-    "asset.read": "filters: search photos (POST /search/metadata) and camera / place suggestions",
+    "asset.read": "filters and compare mode: search photos (POST /search/metadata, /search/smart) and camera / place suggestions",
     "person.read": "filters: choose people",
     "album.read": "filters: choose albums",
     "tag.read": "filters: choose tags",
@@ -270,6 +270,26 @@ class ImmichBackend:
                 return rows, False
             if len(rows) >= limit:
                 return rows, True
+
+    def similar_ids(self, acct, asset_id, pool):
+        """Photos that CLIP (Immich's smart search) finds most similar to ``asset_id``: [(id, folder, local time)], most similar first,
+        the photo itself included. Immich returns no distance, so the only threshold is the pool: a photo counts as similar if it is among
+        the ``pool`` most similar photos of the WHOLE library (hence no time filter in the query - it would turn the pool into 'the nearest
+        photos of that day' and make everything similar). The caller adds the time window. The search also returns partners' photos; only
+        own photos are kept."""
+        body = {"queryAssetId": asset_id, "size": pool}
+        if self.version is None or self.version >= FILTER_MIN_VERSION:
+            body["filter"] = {"type": {"eq": "IMAGE"}, "visibility": {"eq": "timeline"}, "trashedAt": {"eq": None}}
+        else:
+            body.update(type="IMAGE", visibility="timeline")
+        page = (self._json(acct, "POST", "/search/smart", body, timeout=60) or {}).get("assets") or {}
+        out, uid = [], acct["id"]
+        for a in page.get("items") or []:
+            if a.get("ownerId", uid) != uid or not a.get("id") or a.get("type") != "IMAGE":
+                continue
+            path = a.get("originalPath") or ""
+            out.append((a["id"], path.rsplit("/", 1)[0] if "/" in path else "", (a.get("localDateTime") or "")[:19]))
+        return out
 
     def suggestions(self, acct, kind, **params):
         """Suggestion values: kind = country | state | city | camera-make | camera-model | camera-lens-model."""

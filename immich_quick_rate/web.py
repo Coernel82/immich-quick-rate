@@ -338,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     n = CONTEXT_SIDE
                 return self.send_json(200, app.api_context(ses, query.get("path", ""), n))
+            if path == "/api/similar":      # read-only: no CSRF header needed
+                return self.send_json(200, app.api_similar(ses, query.get("id", ""), query.get("path", ""), query.get("u")))
             if path == "/api/state":
                 return self.send_json(200, app.api_state(ses))
             if path == "/api/recent":
@@ -421,7 +423,8 @@ class Server(ThreadingHTTPServer):
 def build_handler(cfg, backend):
     """Handler class wired to an App, SessionStore and Throttle (also used by the tests)."""
     return type("BoundHandler", (Handler,), {
-        "app": App(backend, cfg.data_dir, cfg.demo, cfg.strip_prefixes),
+        "app": App(backend, cfg.data_dir, cfg.demo, cfg.strip_prefixes, similar_window=cfg.similar_window_minutes,
+                  similar_max=cfg.similar_max, series_gap=cfg.series_gap_seconds),
         "sessions": SessionStore(cfg.data_dir, cfg.session_days),
         "throttle": Throttle(),
         "cfg": cfg,

@@ -27,6 +27,10 @@ MATCH_TTL = 1800           # seconds a list of filter matches is trusted (rating
 MATCH_REFETCH = 5          # a forced reload within this many seconds of the last one is not repeated
 MAX_MATCH_SETS = 8         # cached match lists per Immich user (one per search)
 OPTIONS_TTL = 600
+SIMILAR_POOL = 200         # compare mode: a photo is "similar" when Immich's smart search ranks it among this many of the whole library
+SIMILAR_TTL = 600          # seconds a ranked smart search answer is trusted
+CLIP_OFF_TTL = 600         # after a failed smart search the bursts fallback is used for this long (no new failing request per photo)
+MAX_SIMILAR_CACHE = 300    # cached smart search answers
 CONTEXT_SIDE = 3           # default number of neighbours per side beyond the ends of a folder (phones show 3; the desktop asks for as many as fit: ?n=)
 CONTEXT_MAX = 40           # upper limit of that number (one request can never ask for more)
 CONTEXT_FOLDERS = 8        # folders visited per side to find them; grows with n up to CONTEXT_MAX (an uncached folder costs one Immich request per account)
@@ -83,9 +87,10 @@ def aspect_ratio(asset, exif):
 
 
 class App:
-    def __init__(self, backend, data_dir, demo=False, strip_prefixes=()):
+    def __init__(self, backend, data_dir, demo=False, strip_prefixes=(), similar_window=15, similar_max=8, series_gap=10):
         self.b = backend
         self.demo = demo
+        self.similar_window, self.similar_max, self.series_gap = similar_window, similar_max, series_gap   # minutes, photos, seconds
         self.strip_prefixes = sorted(strip_prefixes, key=len, reverse=True)
         os.makedirs(data_dir, exist_ok=True)
         self.csv_path = os.path.join(data_dir, "ratings.csv")
@@ -99,6 +104,8 @@ class App:
         self.matches = {}           # (uid, search) -> (time, {folder: {asset id: rating}}, truncated)
         self.building = {}          # (uid, search) -> Lock: one search at a time per key
         self.options = {}           # (kind, uid, extra) -> (time, items)
+        self.similar_cache = {}     # (uid, asset id) -> (time, [(id, folder, local time)]) smart search answers, most similar first
+        self.clip_off = {}          # uid -> time of the last failed smart search (the bursts fallback is used meanwhile)
 
     # --- Accounts of the session (Immich users = owners of the photos; the selection decides whose photos are shown)
     @staticmethod
@@ -607,6 +614,129 @@ class App:
         out = self.api_progress(ses)
         out.update(ok=True, old=old, new=rating, uid=uid)
         return out
+
+    # --- Compare mode: the photo together with the photos that look like it
+    def _similar_ranked(self, acct, aid):
+        """Smart search answer for one account (cached per Immich user and photo)."""
+        key = (acct["id"], aid)
+        with self.lock:
+            e = self.similar_cache.get(key)
+            if e and time.time() - e[0] <= SIMILAR_TTL:
+                return e[1]
+        ranked = self.b.similar_ids(acct, aid, SIMILAR_POOL)
+        with self.lock:
+            self.similar_cache[key] = (time.time(), ranked)
+            if len(self.similar_cache) > MAX_SIMILAR_CACHE:
+                for old in sorted(self.similar_cache, key=lambda k: self.similar_cache[k][0])[:len(self.similar_cache) - MAX_SIMILAR_CACHE]:
+                    del self.similar_cache[old]
+        return ranked
+
+    def _clip_group(self, ses, owner, ref):
+        """Photos similar to ``ref`` by smart search AND taken within the time window, most similar first, at most similar_max - 1:
+        the owner's own photos, then (if room is left) those of the session's other selected accounts. Raises AppError."""
+        try:
+            t0 = datetime.fromisoformat(ref["date"])
+        except ValueError:
+            return []                                   # no capture time: no window to apply
+        room = self.similar_max - 1
+        out, seen = [], {ref["id"]}
+        for k, acct in enumerate([owner] + [a for a in self.selection(ses) if a["id"] != owner["id"]]):
+            if len(out) >= room:
+                break
+            try:
+                ranked = self._similar_ranked(acct, ref["id"])
+            except AppError as e:
+                if k == 0 or e.code == "offline":        # a failing second account only leaves its photos out (usually it just cannot see the photo)
+                    raise
+                continue
+            folders = {}
+            for cid, folder, date in ranked:
+                if cid in seen or len(out) >= room:
+                    continue
+                try:
+                    if abs((datetime.fromisoformat(date) - t0).total_seconds()) > self.similar_window * 60:
+                        continue
+                except ValueError:
+                    continue
+                if folder not in folders:               # the folder listing has the rating, shape, name and size (and hides stack members)
+                    try:
+                        folders[folder] = {x["id"]: x for x in self.user_images(acct, folder)}
+                    except AppError as e:
+                        if e.code == "offline":
+                            raise
+                        folders[folder] = {}
+                rec = folders[folder].get(cid)
+                if rec and not rec.get("video"):
+                    seen.add(cid)
+                    out.append(dict(rec, path=folder, display=self.display(folder)))
+        return out
+
+    def _series_group(self, ses, ref, path):
+        """Burst fallback: the shots of the folder around ``ref`` that follow each other at most series_gap seconds apart."""
+        imgs = [x for x in self.images(ses, path) if not x.get("video")]
+        k = next((j for j, x in enumerate(imgs) if x["id"] == ref["id"]), None)
+        if k is None:
+            return []
+
+        def when(x):
+            try:
+                return datetime.fromisoformat(x["date"])
+            except ValueError:
+                return None
+        lo = hi = k
+        while lo > 0 and self._close(when(imgs[lo - 1]), when(imgs[lo])):
+            lo -= 1
+        while hi + 1 < len(imgs) and self._close(when(imgs[hi]), when(imgs[hi + 1])):
+            hi += 1
+        run = list(range(lo, hi + 1))
+        if len(run) > self.similar_max:                 # too long: the shots nearest in time to the reference (the reference first)
+            t0 = when(imgs[k])
+            run.sort(key=lambda j: (j != k, abs((when(imgs[j]) - t0).total_seconds()), abs(j - k)))
+            run = run[:self.similar_max]
+        return [dict(imgs[j], path=path, display=self.display(path)) for j in run if j != k]
+
+    def _close(self, a, b):
+        return a is not None and b is not None and abs((b - a).total_seconds()) <= self.series_gap
+
+    def api_similar(self, ses, aid, path, uid=None):
+        """The group for the compare mode: ``{ref, source, window, gap, max, fallback, images}``. The group is the photo itself plus the
+        photos Immich's smart search finds similar and that were taken within +- similar_window minutes; without smart search the
+        burst of the folder. Every Immich call uses the key of one of the session's accounts, so only its own photos can appear."""
+        if not isinstance(aid, str) or not UUID_RE.match(aid):
+            raise AppError(400, "id missing or invalid", "bad_request")
+        if not isinstance(path, str):
+            raise AppError(400, "path must be a string", "bad_request")
+        uid = uid if isinstance(uid, str) and ses.account(uid) else None
+        ref_uid, ref = self._find(ses, aid, path, uid)
+        if not ref:
+            for x in self.images(ses, path):
+                if x["id"] == aid:
+                    ref_uid, ref = x["uid"], x
+                    break
+        owner = ses.account(ref_uid) if ref else None
+        if not ref or ref.get("video") or not owner:
+            raise AppError(404, "Photo not found", "not_found")
+        mine = dict(ref, path=path, display=self.display(path), ref=True)
+        members, source, fallback = None, "clip", None
+        if self.caps(ses)["search"]:
+            with self.lock:
+                off = time.time() - self.clip_off.get(ref_uid, 0) <= CLIP_OFF_TTL
+            if not off:
+                try:
+                    members = self._clip_group(ses, owner, ref)
+                except AppError as e:
+                    if e.code == "offline":
+                        raise
+                    with self.lock:
+                        first = time.time() - self.clip_off.get(ref_uid, 0) > CLIP_OFF_TTL
+                        self.clip_off[ref_uid] = time.time()
+                    if first:
+                        log("Smart search failed, showing bursts instead:", e.text)
+        if members is None:
+            members, source, fallback = self._series_group(ses, ref, path), "series", "clip_unavailable"
+        images = sorted([mine] + members, key=lambda x: (x["date"], x["name"].casefold(), x["id"]))
+        return {"ref": aid, "source": source, "window": self.similar_window, "gap": self.series_gap, "max": self.similar_max,
+                "fallback": fallback, "images": images}
 
     def api_recent(self, ses, n=30):
         out = []

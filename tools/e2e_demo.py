@@ -103,6 +103,8 @@ def main():
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
 
             # --- login page: key guide, demo keys, wrong key, missing permissions
+            # QR scan of the key: the browser's BarcodeDetector is replaced by a stub that "reads" demo-alex from a chosen image
+            page.add_init_script("window.BarcodeDetector = class { async detect() { return [{rawValue: 'demo-alex'}]; } };")
             page.goto(url + "/")
             assert page.url.endswith("/login"), page.url
             page.set_viewport_size({"width": 1100, "height": 900})
@@ -111,6 +113,11 @@ def main():
             assert page.get_attribute("#key", "autocomplete") == "off" and page.get_attribute("#key", "spellcheck") == "false"
             assert page.locator("#howto a").count() == 0                       # IMMICH_PUBLIC_URL is not set in demo mode: no link
             assert page.locator("#demoBox button").count() == 2
+            page.click("#scanKey")
+            page.set_input_files(".qrbox input[type=file]", os.path.join(ROOT, "immich_quick_rate", "static", "favicon-32.png"))
+            until(page, "document.getElementById('key').value === 'demo-alex'")
+            assert page.locator(".qrbox").count() == 0 and "Key read" in page.inner_text("#msg")
+            page.fill("#key", "")
             page.screenshot(path=os.path.join(a.shots, "login.png"))
             page.fill("#key", "not-a-real-key")
             page.click("button[type=submit]")
@@ -266,6 +273,77 @@ def main():
             until(page, "!document.getElementById('path').textContent.includes('Single shot')")
 
 
+            # --- compare mode: City break has a burst of 4 photos (0-7 s apart), a single one and a burst of 3
+            page.keyboard.press("o")
+            page.wait_for_selector("#finder.show")
+            page.fill("#search", "city break")
+            until(page, "document.querySelectorAll('#results li[data-k]').length === 1")
+            page.keyboard.press("Enter")
+            until(page, "document.getElementById('path').textContent.includes('City break') && !S.locked")
+            assert page.get_attribute("#btnCompare", "aria-pressed") == "false" and page.is_hidden("#cmp")
+            page.keyboard.press("c")
+            until(page, "document.getElementById('stage').classList.contains('cmp') && document.querySelectorAll('#cmpGrid .tile').length === 4")
+            until(page, "[...document.querySelectorAll('#cmpGrid img')].every(i => i.complete && i.naturalWidth > 0)")
+            head = page.inner_text("#cmpHead")
+            print("compare:", head)
+            assert "4 similar photos" in head and "\u00b115 min" in head, head
+            assert page.get_attribute("#btnCompare", "aria-pressed") == "true" and page.evaluate("() => document.getElementById('btnCompare').classList.contains('on')")
+            assert page.is_hidden("#middle") and page.is_hidden("#left") and page.is_hidden("#right") and page.is_visible("#stars")
+            assert page.locator("#cmpGrid .tile.active").get_attribute("data-k") == "0" and page.locator("#cmpGrid .rmark").count() == 1
+            sizes = page.evaluate("() => [...document.querySelectorAll('#cmpGrid .timg')].map(e => Math.round(e.getBoundingClientRect().width))")
+            assert min(sizes) > 200 and max(sizes) - min(sizes) <= 2, sizes
+            page.keyboard.press("ArrowRight")                          # arrows move the active tile
+            assert page.locator("#cmpGrid .tile.active").get_attribute("data-k") == "1"
+            page.click("#cmpGrid .tile >> nth=0")                      # a click activates a tile
+            assert page.locator("#cmpGrid .tile.active").get_attribute("data-k") == "0"
+            def tile_stars(k):          # lit stars of a tile (starsHtml always writes five; the dark ones sit in .off)
+                return page.evaluate("(k) => { const st = document.querySelectorAll('#cmpGrid .tile')[k].querySelector('.st'); "
+                                     "return st ? st.textContent.length - (st.querySelector('.off') ? st.querySelector('.off').textContent.length : 0) : 0; }", k)
+            page.keyboard.press("4")                                   # rates the active tile and moves on to the next one
+            until(page, "document.querySelector('#cmpGrid .tile.active').dataset.k === '1'")
+            assert tile_stars(0) == 4
+            page.keyboard.press("u")                                   # undo reverts the tile in place, the group stays
+            until(page, "document.querySelector('#cmpGrid .tile.active').dataset.k === '0' && document.querySelectorAll('#cmpGrid .tcap .unr').length === 4")
+            page.keyboard.press("5")
+            until(page, "document.querySelector('#cmpGrid .tile.active').dataset.k === '1'")
+            assert tile_stars(0) == 5
+            time.sleep(0.5)
+            page.screenshot(path=os.path.join(a.shots, "screenshot-compare.png"))
+            page.keyboard.press("3")
+            page.keyboard.press("3")
+            until(page, "document.querySelector('#cmpGrid .tile.active').dataset.k === '3'")
+            assert page.locator("#cmpGrid .tile.active").count() == 1 and page.inner_text("#pos").strip().startswith("1 /")
+            page.keyboard.press("3")                                   # the last tile: the app leaves the group for the next photo (a single one)
+            until(page, "document.querySelectorAll('#cmpGrid .tile').length === 1 && document.getElementById('cmpHead').textContent.includes('No similar')")
+            assert page.inner_text("#pos").strip().startswith("5 /"), page.inner_text("#pos")
+            time.sleep(0.8)
+            assert page.is_hidden("#banner")                           # all five ratings were saved
+            page.keyboard.press("Escape")                              # Esc leaves the mode: the normal view with the photo again
+            until(page, "!document.getElementById('stage').classList.contains('cmp')")
+            assert page.is_visible("#middle") and page.get_attribute("#btnCompare", "aria-pressed") == "false"
+            page.keyboard.press("c")                                   # on again: Space skips the whole group
+            until(page, "document.getElementById('stage').classList.contains('cmp')")
+            page.keyboard.press(" ")
+            until(page, "document.querySelectorAll('#cmpGrid .tile').length === 3")
+            assert page.inner_text("#pos").strip().startswith("6 /"), page.inner_text("#pos")
+            page.click("#btnCompare")                                  # the button toggles, too
+            until(page, "!document.getElementById('stage').classList.contains('cmp')")
+            page.reload()                                              # the choice is remembered ...
+            page.wait_for_selector("#dname:not(:empty)")
+            assert page.get_attribute("#btnCompare", "aria-pressed") == "false"
+            page.keyboard.press("c")
+            page.reload()
+            page.wait_for_selector("#cmpGrid .tile")
+            assert page.get_attribute("#btnCompare", "aria-pressed") == "true"
+            page.keyboard.press("c")                                   # ... and off again for the rest of the run
+            until(page, "!document.getElementById('stage').classList.contains('cmp')")
+            page.keyboard.press("o")                                   # back to the folder the next sections start from
+            page.wait_for_selector("#finder.show")
+            page.fill("#search", "ski trip")
+            until(page, "document.querySelectorAll('#results li[data-k]').length === 1")
+            page.keyboard.press("Enter")
+            until(page, "document.getElementById('path').textContent.includes('Ski trip') && !S.locked")
+
             # --- filters: panel, shortcuts rest while it is open, chips, dimmed context, folder counts
             def pos_index():
                 m = re.search(r"(\d+)", page.inner_text("#pos"))
@@ -406,6 +484,12 @@ def main():
             until(page, "document.getElementById('image').dataset.id !== '" + before_id + "'", 15)
             assert page.evaluate("() => !document.getElementById('player').getAttribute('src') && document.getElementById('player').hidden")
             print("video: played, Range answered with 206, K/L/Space ok")
+            page.keyboard.press("c")                                   # compare mode on a video: the normal view, the mode stays on
+            until(page, "document.getElementById('btnCompare').getAttribute('aria-pressed') === 'true'")
+            assert not page.evaluate("() => document.getElementById('stage').classList.contains('cmp')") and page.is_visible("#middle")
+            assert page.inner_text("#vbadge") != ""
+            page.keyboard.press("c")
+            until(page, "document.getElementById('btnCompare').getAttribute('aria-pressed') === 'false'")
             page.click("#chipsReset")
             until(page, "document.getElementById('chips').hidden")
 

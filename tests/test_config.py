@@ -70,6 +70,16 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError, msg=f"{k}={v}"):
                 load(env=dict(BASE_ENV, **{k: v}))
 
+    def test_compare_mode_settings(self):
+        c = load(env=BASE_ENV)
+        self.assertEqual((c.similar_window_minutes, c.similar_max, c.series_gap_seconds), (15, 8, 10))
+        c = load(env=dict(BASE_ENV, SIMILAR_WINDOW_MINUTES="1440", SIMILAR_MAX="2", SERIES_GAP_SECONDS="600"))
+        self.assertEqual((c.similar_window_minutes, c.similar_max, c.series_gap_seconds), (1440, 2, 600))
+        for k, v in (("SIMILAR_WINDOW_MINUTES", "0"), ("SIMILAR_WINDOW_MINUTES", "1441"), ("SIMILAR_MAX", "1"), ("SIMILAR_MAX", "17"),
+                     ("SERIES_GAP_SECONDS", "0"), ("SERIES_GAP_SECONDS", "601"), ("SIMILAR_MAX", "many")):
+            with self.assertRaises(ConfigError, msg=f"{k}={v}"):
+                load(env=dict(BASE_ENV, **{k: v}))
+
     def test_language_and_flags(self):
         c = load(env=dict(BASE_ENV, APP_LANG="DE", TRUST_PROXY="yes", BASE_PATH="/rate", PATH_STRIP_PREFIXES="/a/, /b/"))
         self.assertEqual((c.lang, c.trust_proxy, c.base_path, c.strip_prefixes), ("de", True, "/rate", ["/a/", "/b/"]))

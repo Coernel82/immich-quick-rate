@@ -33,6 +33,9 @@ class Config:
     session_days: int = 30
     strip_prefixes: list = field(default_factory=list)   # path prefixes hidden in the folder display
     startup_wait: int = 60          # seconds to wait for Immich at startup
+    similar_window_minutes: int = 15    # compare mode: similar photos must be taken within +- this many minutes of the reference
+    similar_max: int = 8            # compare mode: largest group, the reference included
+    series_gap_seconds: int = 10    # compare mode without smart search: largest gap between two shots of a burst
     demo: bool = False
 
 
@@ -152,7 +155,9 @@ def load(argv_overrides=None, env=None):
         errors.append("COOKIE_SECURE must be auto, true or false.")
     else:
         c.cookie_secure = secure
-    for attr, name, lo, hi in (("session_days", "SESSION_DAYS", 1, 365), ("startup_wait", "STARTUP_WAIT", 0, 3600)):
+    for attr, name, lo, hi in (("session_days", "SESSION_DAYS", 1, 365), ("startup_wait", "STARTUP_WAIT", 0, 3600),
+                               ("similar_window_minutes", "SIMILAR_WINDOW_MINUTES", 1, 1440), ("similar_max", "SIMILAR_MAX", 2, 16),
+                               ("series_gap_seconds", "SERIES_GAP_SECONDS", 1, 600)):
         try:
             v = int(src.get(name) or getattr(c, attr))
             if not lo <= v <= hi:

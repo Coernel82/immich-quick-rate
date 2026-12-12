@@ -1,5 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
+const CMP_KEY = 'immich_quick_rate_compare';
 const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
   i: 0,
@@ -19,7 +20,18 @@ const S = {
   filters: null,       // applied filter criteria (server side, see filters.py)
   defaults: null,      // criteria without any filter
   caps: {search: false, people: false, albums: false, tags: false},
-  draft: null          // criteria being edited in the filter panel
+  draft: null,         // criteria being edited in the filter panel
+  cmp: {               // compare mode: the current photo together with the photos that look like it (see "compare mode" below)
+    on: remember(CMP_KEY) === true,
+    view: false,       // the group is on the stage right now (mode on and the current item is a photo)
+    ref: null,         // id of the photo the shown group belongs to (= cur())
+    items: [],         // the group: records {id, uid, name, date, rating, ar, path, display, ref?}, in time order
+    active: 0,         // index of the tile the rating keys act on
+    done: new Set(),   // ids rated in this view (the next tile is the next one that is not done)
+    source: null, window: 0, gap: 0, fallback: null, loading: false, failed: false,
+    cache: new Map(),  // ref id -> answer of /api/similar (at most CMP_CACHE), items shared with the view
+    gen: 0, sig: '', prefetching: null
+  }
 };
 
 // ---------------------------------------------------------------- helpers
@@ -150,8 +162,7 @@ function render() {
   }
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!c && c.rating === +k.dataset.r));
   if (!PHONE.matches) applyLayout(arOf(c));
-  sides();
-  preload();
+  if (!cmpSync(c)) { sides(); preload(); }          // the group replaces the neighbours and their preloading
   lookAhead();
 }
 // ---------------------------------------------------------------- video (streamed through the server with the owner's key; starts only on a click / K, never by itself)
@@ -204,7 +215,7 @@ function checkAr(c, w, h) {
   const real = +(w / h).toFixed(4), used = arOf(c);
   if (used && Math.abs(real / used - 1) <= 0.05) return;
   S.arFix[c.id] = real;
-  if (!PHONE.matches && cur() && cur().id === c.id && applyLayout(real)) sides();
+  if (!PHONE.matches && cur() && cur().id === c.id && applyLayout(real)) { if (!S.cmp.view) sides(); }
 }
 // Size of a thumbnail cell: from the stage height and a target width, never from the photo (switching portrait / landscape keeps the thumbs
 // the same size and only changes the number of columns). The photo column is as wide as the photo is at the frame height; what is left
@@ -245,7 +256,7 @@ const capacity = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()
 const contextWanted = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()), S.lay)).maxCap;    // neighbours per side to ask the server for
 new ResizeObserver(() => {
   clearTimeout(layoutTimer);
-  layoutTimer = setTimeout(() => { if (!PHONE.matches && applyLayout(curAr()) && S.folder) sides(); }, 100);
+  layoutTimer = setTimeout(() => { if (!PHONE.matches && applyLayout(curAr()) && S.folder && !S.cmp.view) sides(); }, 100);
 }).observe($('stage'));
 function sides() {
   const f = S.folder;
@@ -396,6 +407,7 @@ function go(i) {
 // Arrow keys / swipe: only over photos that match the filters (the neighbours stay visible as context)
 function step(dir) {
   if (!S.folder) return false;
+  if (S.cmp.view) return cmpMove(dir);
   const b = S.folder.images;
   for (let k = S.i + dir; k >= 0 && k < b.length; k += dir) if (b[k].m !== false) return go(k);
   return false;
@@ -406,6 +418,7 @@ function nextOpen(from) {
   return -1;
 }
 async function toNextOpen(notify) {
+  if (S.cmp.view) { await cmpLeave(notify); return; }
   const k = nextOpen(S.i + 1);
   if (k >= 0) go(k); else await nextFolder(S.folder.path, false, notify);
 }
@@ -414,6 +427,7 @@ async function toNextOpen(notify) {
 function rate(n) {            // n = 1..5 or null
   const c = cur();
   if (!c || S.locked) return;
+  if (S.cmp.view) { cmpRate(n); return; }
   const old = c.rating;
   stopVideo();
   if (old === n) { if (n != null) toNextOpen(true); return; }
@@ -450,6 +464,7 @@ async function undo() {
   if (!u) { toast(t('nothing_to_undo')); return; }
   const user = u.uid && S.users.find(x => x.id === u.uid);
   if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
+  if (S.cmp.view && S.cmp.items.some(x => x.id === u.id)) { cmpUndo(u); return; }        // a tile of the shown group: revert it in place
   S.locked = true;
   try {
     if (!S.folder || S.folder.path !== u.path) await loadFolder(u.path, null, false);
@@ -461,6 +476,212 @@ async function undo() {
   } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
   finally { S.locked = false; }
 }
+
+// ---------------------------------------------------------------- compare mode
+// With the mode on, the stage shows the current photo (the "reference") together with the photos that look like it (server: /api/similar =
+// Immich smart search within a time window, or a burst of the same folder) as a grid. The rating keys act on the active tile; when every
+// tile is rated the app goes to the next photo to work on that is not in the group. The reference stays cur(), so everything else
+// (position, progress, saving the state, undo) keeps working on the folder. S.cmp.view tells whether the group is on the stage.
+const CMP_CACHE = 50, CMP_CAP = 46;      // groups kept in the browser; height of a tile's caption (see .tcap in app.css)
+const cmpActive = () => S.cmp.view ? S.cmp.items[S.cmp.active] || null : null;
+function* cmpEveryCopy() {              // every record of a photo that may be shown somewhere: the group, cached groups, the folder, its context
+  const m = S.cmp, f = S.folder;
+  yield* m.items;
+  for (const r of m.cache.values()) yield* r.images;
+  if (f) { yield* f.images; if (f.ctx) { yield* f.ctx.before; yield* f.ctx.after; } }
+}
+// Set the rating of a photo everywhere it is shown. Progress is counted once: apply() runs on the folder's copy when there is one (it knows
+// whether the photo matches the filters), otherwise on the group's.
+function cmpSetRating(id, n, old) {
+  const f = S.folder && S.folder.images.find(b => b.id === id);
+  const x = f || S.cmp.items.find(b => b.id === id);
+  if (x) apply(x, n, old);
+  for (const y of cmpEveryCopy()) if (y.id === id) y.rating = n;
+}
+function cmpRate(n) {
+  const m = S.cmp, x = cmpActive();
+  if (!x || S.locked) return;
+  const old = x.rating;
+  if (old === n) { if (n != null) cmpLeave(true); return; }       // the same rating again: on to the next photo, like in the normal view
+  cmpSetRating(x.id, n, old);
+  S.undo.push({id: x.id, uid: x.uid, path: x.path, old, new: n});
+  if (S.undo.length > 200) S.undo.shift();
+  enqueue({id: x.id, uid: x.uid, path: x.path, rating: n, old});
+  feedback(n);
+  if (n == null) { cmpDraw(); return; }                           // removing: stay on the tile
+  m.done.add(x.id);
+  const st = S.filters ? S.filters.status : 'unrated';
+  for (let d = 1; d <= m.items.length; d++) {                      // the next tile that is still to do, wrapping around
+    const k = (m.active + d) % m.items.length, y = m.items[k];
+    if (!m.done.has(y.id) && statusOk(st, y.rating)) { m.active = k; cmpDraw(); return; }
+  }
+  cmpLeave(true);
+}
+function cmpUndo(u) {
+  const m = S.cmp, k = m.items.findIndex(x => x.id === u.id), now = m.items[k].rating;
+  cmpSetRating(u.id, u.old, now);
+  enqueue({id: u.id, uid: u.uid, path: u.path, rating: u.old, old: u.new});
+  m.done.delete(u.id); m.active = k; cmpDraw();
+  toast(t('undone', {what: ratingText(u.old)}));
+}
+// The photo to work on after this group: the next one in the folder that is not part of it (else the next folder)
+function cmpNextTarget() {
+  const ids = new Set(S.cmp.items.map(x => x.id)), imgs = S.folder.images;
+  for (let k = S.i + 1; k < imgs.length; k++) if (isTarget(imgs[k]) && !ids.has(imgs[k].id)) return k;
+  return -1;
+}
+async function cmpLeave(notify) {
+  if (!S.folder) return;
+  const k = cmpNextTarget();
+  if (k >= 0) go(k); else await nextFolder(S.folder.path, false, notify);
+}
+function cmpMove(dir) {                  // arrow keys / swipe: the active tile (no wrap-around)
+  const m = S.cmp, k = Math.max(0, Math.min(m.items.length - 1, m.active + dir));
+  if (k !== m.active) { m.active = k; cmpDraw(); }
+  return true;
+}
+function cmpToggle(force) {
+  const m = S.cmp, on = force === undefined ? !m.on : !!force;
+  if (on === m.on || S.locked) return;
+  const x = cmpActive();
+  m.on = on; remember(CMP_KEY, on);
+  m.ref = null;                           // a new start: the group is built (or taken from the cache) again
+  const k = !on && x && S.folder ? S.folder.images.findIndex(b => b.id === x.id) : -1;
+  if (k >= 0) go(k); else if (S.folder) render(); else cmpSync(null);      // leaving: the photo that was active is the current one
+}
+// Called by render(): show the group for photo c (true), or the normal view (false: mode off, or c is a video)
+function cmpSync(c) {
+  const m = S.cmp, on = m.on && !!c && !c.video;
+  if (m.gen !== S.gen) { m.gen = S.gen; m.cache.clear(); m.ref = null; }      // accounts / selection / filters changed: groups may differ now
+  $('btnCompare').classList.toggle('on', m.on); $('btnCompare').setAttribute('aria-pressed', String(m.on));
+  $('stage').classList.toggle('cmp', on); $('cmp').hidden = !on;
+  m.view = on;
+  if (!on) { m.ref = null; return false; }
+  if (m.ref !== c.id) cmpOpen(c); else cmpDraw();
+  return true;
+}
+async function fetchSimilar(c, path) {   // the answer is cached whatever happens to the view (a late answer must never be shown for another photo, see cmpOpen)
+  const gen = S.gen;
+  const r = await api('/api/similar?id=' + encodeURIComponent(c.id) + '&path=' + encodeURIComponent(path) + (c.uid ? '&u=' + encodeURIComponent(c.uid) : ''));
+  if (gen === S.gen) {
+    const cache = S.cmp.cache;
+    cache.delete(r.ref); cache.set(r.ref, r);
+    while (cache.size > CMP_CACHE) cache.delete(cache.keys().next().value);
+  }
+  return r;
+}
+function cmpOpen(c) {
+  const m = S.cmp, ref = c.id, f = S.folder;
+  m.ref = ref; m.done = new Set(); m.active = 0; m.failed = false;
+  const hit = m.cache.get(ref);
+  if (hit) { cmpShow(hit); return; }
+  m.loading = true; m.source = null; m.fallback = null;
+  m.items = [Object.assign({}, c, {path: f.path, display: f.display, ref: true})];       // the reference alone while the group loads
+  cmpDraw();
+  fetchSimilar(c, f.path).then(r => {
+    if (S.cmp.ref !== ref || !S.cmp.view) return;                                        // a late answer for a photo that is no longer shown
+    cmpShow(r);
+  }).catch(e => {
+    if (S.cmp.ref !== ref) return;
+    m.loading = false; m.failed = true; toast(t('cmp_failed', {msg: e.message}), true, 4000); cmpDraw();
+  });
+}
+function cmpShow(r) {
+  const m = S.cmp;
+  m.loading = false; m.items = r.images;
+  for (const q of S.queue) for (const x of m.items) if (x.id === q.id) x.rating = q.rating;       // ratings not saved yet beat what the server knew
+  m.source = r.source; m.window = r.window; m.gap = r.gap; m.fallback = r.fallback;
+  m.active = Math.max(0, m.items.findIndex(x => x.id === m.ref));
+  cmpDraw();
+  cmpPrefetch();
+}
+// The group of the photo that comes next is fetched in the background, so the tiles are there when the current group is finished
+function cmpPrefetch() {
+  const m = S.cmp;
+  if (!S.folder || m.prefetching) return;
+  const k = cmpNextTarget();
+  if (k < 0) return;
+  const b = S.folder.images[k];
+  const warm = r => { if (r) r.images.forEach(x => { new Image().src = imageUrl(x.id, 'preview', x.uid); }); };
+  if (m.cache.has(b.id)) return;
+  m.prefetching = b.id;
+  fetchSimilar(b, S.folder.path).then(warm).catch(() => {}).finally(() => { m.prefetching = null; });
+}
+function cmpHeadHtml() {
+  const m = S.cmp, n = m.items.length;
+  if (m.loading) return esc(t('cmp_loading'));
+  let text = n < 2 ? t('cmp_none') : m.source === 'series' ? t('cmp_series', {n, s: m.gap}) : t('cmp_clip', {n, min: m.window});
+  return '<span>' + esc(text) + '</span>' + (m.fallback === 'clip_unavailable' && !m.loading ? '<span class="hint">' + esc(t('cmp_fallback')) + '</span>' : '');
+}
+function cmpCaption(x) {
+  const m = S.cmp, other = x.path !== S.folder.path;
+  return '<span class="l1"><span class="tm">' + esc((x.date || '').slice(11, 19)) + '</span><span class="nm">' + esc(x.name) + '</span></span>' +
+    '<span class="l2">' + (x.rating == null ? '<span class="unr">' + esc(t('unrated')) + '</span>' : '<span class="st">' + starsHtml(x.rating) + '</span>') +
+    (other ? '<span class="from">' + esc(lastPart(x.display)) + '</span>' : '') + '</span>';
+}
+function cmpDraw() {
+  const m = S.cmp, grid = $('cmpGrid'), f = S.folder;
+  if (!m.view || !f) return;
+  for (const x of m.items) { const b = f.images.find(y => y.id === x.id); if (b) x.rating = b.rating; }      // the folder's copy is the freshest one
+  $('cmpHead').innerHTML = cmpHeadHtml();
+  const sig = m.items.map(x => x.id).join(',');
+  if (sig !== m.sig || !grid.children.length) {          // another group: build the tiles (otherwise they are only updated, so no picture flickers)
+    m.sig = sig;
+    grid.innerHTML = m.items.map((x, k) => '<button type="button" class="tile" data-k="' + k + '"><span class="timg"><img alt="" draggable="false"></span>' +
+      '<span class="tcap"></span></button>').join('');
+    m.items.forEach((x, k) => {
+      const tile = grid.children[k], box = tile.firstChild, img = box.firstChild;
+      box.style.backgroundImage = 'url("' + imageUrl(x.id, 'thumbnail', x.uid) + '")';      // placeholder until the preview is there
+      tile.style.setProperty('--ar', arOf(x) || 4 / 3);
+      img.onload = () => {
+        img.classList.add('ok'); box.style.backgroundImage = '';
+        const before = S.arFix[x.id];
+        checkAr(x, img.naturalWidth, img.naturalHeight);
+        if (S.arFix[x.id] !== before) { tile.style.setProperty('--ar', arOf(x)); cmpLayout(); }
+      };
+      img.src = imageUrl(x.id, 'preview', x.uid);
+      if (x.ref) {
+        const mark = document.createElement('span');
+        mark.className = 'rmark'; mark.title = t('cmp_ref'); box.appendChild(mark);
+      }
+    });
+  }
+  m.items.forEach((x, k) => {
+    const tile = grid.children[k];
+    tile.classList.toggle('active', k === m.active);
+    tile.setAttribute('aria-pressed', String(k === m.active));
+    tile.title = x.name + (x.path !== f.path ? ' – ' + t('other_folder', {name: x.display}) : '');
+    tile.lastChild.innerHTML = cmpCaption(x);
+  });
+  const a = m.items[m.active];
+  document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!a && a.rating === +k.dataset.r));
+  cmpLayout();                                           // (also after switching between phone and desktop)
+  if (PHONE.matches && grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest'});
+}
+// Desktop: as many columns as give the biggest pictures. A picture is limited by the width of its cell and by the height of its cell minus the
+// caption (times the average shape of the group); the best number of columns is tried out. Phone: two columns, scrolling.
+function cmpLayout() {
+  const m = S.cmp, g = $('cmpGrid'), n = m.items.length;
+  if (!m.view || !n) return;
+  if (PHONE.matches) { g.style.setProperty('--cmp-cols', n === 1 ? 1 : 2); g.style.removeProperty('--cmp-rows'); return; }
+  const cs = getComputedStyle(g), gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0, W = g.clientWidth, H = g.clientHeight;
+  const ar = m.items.reduce((a, x) => a + (arOf(x) || 4 / 3), 0) / n;
+  let best = {size: -Infinity, cols: 1, rows: n};
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const size = Math.min((W - (cols - 1) * gx) / cols, ((H - (rows - 1) * gy) / rows - CMP_CAP) * ar);
+    if (size > best.size + 0.5) best = {size, cols, rows};
+  }
+  g.style.setProperty('--cmp-cols', best.cols); g.style.setProperty('--cmp-rows', best.rows);
+}
+new ResizeObserver(() => { if (S.cmp.view) cmpLayout(); }).observe($('cmpGrid'));
+$('cmpGrid').addEventListener('click', e => {
+  const tile = e.target.closest('.tile');
+  if (!tile || S.locked) return;
+  S.cmp.active = +tile.dataset.k; cmpDraw();
+});
+$('btnCompare').onclick = () => cmpToggle();
+$('btnCompare').classList.toggle('on', S.cmp.on); $('btnCompare').setAttribute('aria-pressed', String(S.cmp.on));
 
 // ---------------------------------------------------------------- saving in the background (one queue, strictly in order)
 let running = false, retryTimer = null;
@@ -869,6 +1090,7 @@ function openAdd() {
 function closeAdd() { $('addAcct').classList.remove('show'); $('addKey').value = ''; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
 renderKeyHelp($('addHowto'));
 setupKeyField($('addKey'), $('addToggle'), $('addDemo'));
+setupQrScan($('addKey'), $('addScan'), $('addMsg'));
 $('btnAddAccount').onclick = openAdd;
 $('addClose').onclick = closeAdd;
 $('addAcct').addEventListener('mousedown', e => { if (e.target === $('addAcct')) closeAdd(); });
@@ -925,7 +1147,7 @@ $('btnClear').onclick = () => rate(null);
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
 document.addEventListener('click', e => {
-  const b = e.target.closest('#stars button, #top .ib');
+  const b = e.target.closest('#stars button, #top .ib, .tile');
   if (b && e.detail > 0 && b.id !== 'btnUsers' && b.id !== 'btnMenu') b.blur();
 });
 document.addEventListener('click', e => {
@@ -974,18 +1196,19 @@ addEventListener('keydown', e => {
   else if (e.key === 'Backspace' || e.key === 'u' || e.key === 'U') { undo(); e.preventDefault(); }
   else if (e.key === 'o' || e.key === 'O' || e.key === '/') { openFinder(); e.preventDefault(); }
   else if ((e.key === 'f' || e.key === 'F') && S.caps.search) { openFilter(); e.preventDefault(); }
+  else if (e.key === 'c' || e.key === 'C') { cmpToggle(); e.preventDefault(); }
+  else if (e.key === 'Escape' && S.cmp.on) { cmpToggle(false); e.preventDefault(); }       // reached only when no dialog / menu / panel is open (see above)
 });
 // Swipe on phones
-(() => {
+[$('frame'), $('cmpGrid')].forEach(r => {
   let x0 = null, y0 = 0;
-  const r = $('frame');
   r.addEventListener('touchstart', e => { if (e.target.closest('#player')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});   // the player's own controls keep their gestures
   r.addEventListener('touchend', e => {
     if (x0 == null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) && !S.locked && !menuOpen() && !mainMenuOpen() && !helpOpen() && !addOpen() && !filterOpen()) step(dx < 0 ? 1 : -1);
   }, {passive: true});
-})();
+});
 
 // ---------------------------------------------------------------- start
 async function refreshProgress() {

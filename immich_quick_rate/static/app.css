@@ -156,6 +156,30 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 #pop.go{animation:pop .7s ease-out}
 @keyframes pop{0%{opacity:0;transform:scale(.7)}18%{opacity:1;transform:scale(1.05)}70%{opacity:.95;transform:scale(1)}100%{opacity:0;transform:scale(1.04)}}
 
+/* ---- compare mode: the stage shows a grid of similar photos instead of the neighbours | photo | neighbours */
+#stage.cmp{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"cmp"}
+#stage.cmp #left,#stage.cmp #middle,#stage.cmp #right{display:none}
+#cmp{grid-area:cmp;display:flex;flex-direction:column;gap:var(--s2);min-height:0;min-width:0}
+#cmpHead{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);justify-content:center;min-height:22px;color:var(--muted);font-size:var(--fs-sm);text-align:center}
+#cmpHead .hint{color:var(--star-ink)}
+#cmpGrid{flex:1;min-height:0;display:grid;gap:var(--s3);grid-template-columns:repeat(var(--cmp-cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--cmp-rows,1),minmax(0,1fr))}
+.tile{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;background:var(--surface);border:3px solid transparent;border-radius:var(--r-md);overflow:hidden;
+  color:var(--text);text-align:left;transition:border-color var(--ease),box-shadow var(--ease)}
+.tile:hover{border-color:var(--border-strong)}
+.tile.active{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.timg{position:relative;flex:1;min-height:0;background:var(--frame) center/contain no-repeat}
+.timg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0}
+.timg img.ok{opacity:1}
+.rmark{position:absolute;left:8px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+.tcap{flex:none;height:46px;padding:5px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:var(--fs-sm);line-height:1.25;min-width:0}
+.tcap .l1,.tcap .l2{display:flex;align-items:baseline;gap:var(--s2);min-width:0;white-space:nowrap}
+.tcap .tm{flex:none;font-variant-numeric:tabular-nums;font-weight:600}
+.tcap .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.tcap .st{color:var(--star-ink);letter-spacing:1px}
+.tcap .st .off{color:var(--star-off)}
+.tcap .unr{color:var(--muted)}
+.tcap .from{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs)}
+
 /* ---- info bar below the photo */
 .info{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:0 var(--s1);min-height:44px}
 .meta{display:flex;flex-direction:column;min-width:0}
@@ -335,6 +359,9 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   .side .th{width:calc((100% - 10px)/3);max-height:none;flex:none;aspect-ratio:1/1;border-radius:var(--r-sm)}
   .th .st{font-size:10px;padding-top:6px}
   .th .from{display:none}
+  #cmpGrid{overflow-y:auto;overscroll-behavior:contain;grid-template-rows:none;grid-auto-rows:auto;align-content:start;gap:var(--s2)}
+  .tile{flex:none;align-self:start}
+  .timg{flex:none;aspect-ratio:var(--ar,1.3333)}
   #frame{border-radius:var(--r-md)}
   .info{align-items:flex-start;gap:var(--s3);min-height:40px}
   .meta .name{font-size:var(--fs-sm)}
@@ -394,3 +421,11 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .keyform input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .keyform .primary{min-height:44px}
 .keyform .msg{color:var(--danger);min-height:1.4em;margin:0;font-size:var(--fs-sm)}
+
+/* QR scan of the API key (login page and "add account") */
+.qrbox{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:var(--s4)}
+.qrcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s4);width:min(460px,100%);display:flex;flex-direction:column;gap:var(--s3);box-shadow:var(--shadow)}
+.qrcard h2{margin:0;font-size:var(--fs-lg)}
+.qrcard video{width:100%;max-height:60vh;background:#000;border-radius:var(--r-md);object-fit:cover;aspect-ratio:1/1}
+.qrcard p{margin:0;color:var(--muted);font-size:var(--fs-sm)}
+.qrrow{display:flex;gap:var(--s2);justify-content:flex-end;flex-wrap:wrap}

@@ -18,6 +18,7 @@ class FakeImmich(BaseHTTPRequestHandler):
     assets = {}        # id -> {"owner", "rating"}
     calls = []
     searches = []
+    smart = []         # bodies of /search/smart requests
     ranges = []
     hits = 5
     version = {"major": 3, "minor": 4, "patch": 2}
@@ -117,6 +118,15 @@ class FakeImmich(BaseHTTPRequestHandler):
             page = everything[start:start + size]
             nxt = __import__("base64").b64encode(str(start + size).encode()).decode() if start + size < len(everything) else None
             return self.reply(200, {"albums": {}, "assets": {"items": page, "count": len(page), "total": len(page), "nextCursor": nxt}})
+        if u.path == "/api/search/smart":
+            if not need("asset.read"):
+                return
+            FakeImmich.smart.append(body)
+            mk = lambda n, owner, kind, path: {"id": f"c{n:07d}-0000-4000-8000-000000000000", "ownerId": owner, "type": kind, "originalPath": path,
+                                              "localDateTime": "2024-05-01T10:00:0%d.000Z" % n}
+            return self.reply(200, {"albums": {}, "assets": {"items": [
+                mk(1, k["id"], "IMAGE", "/lib/a/b/x1.jpg"), mk(2, U2, "IMAGE", "/lib/a/b/x2.jpg"), mk(3, k["id"], "VIDEO", "/lib/a/b/x3.mp4"),
+                mk(4, k["id"], "IMAGE", "/lib/c/x4.jpg"), mk(5, k["id"], "IMAGE", "x5.jpg")], "count": 5, "total": 5, "nextCursor": None}})
         if u.path == "/api/search/suggestions":
             if not need("asset.read"):
                 return
@@ -171,6 +181,7 @@ class ImmichTests(unittest.TestCase):
         FakeImmich.assets = {A1: {"owner": U1, "rating": None}, A2: {"owner": U2, "rating": 3}}
         FakeImmich.calls = []
         FakeImmich.searches = []
+        FakeImmich.smart = []
         FakeImmich.ranges = []
         FakeImmich.hits = 5
         FakeImmich.version = {"major": 3, "minor": 4, "patch": 2}
@@ -353,6 +364,33 @@ class ImmichTests(unittest.TestCase):
             rows, truncated = b.search_assets(AL, {}, limit=6)
         self.assertTrue(truncated)
         self.assertLess(len(rows), 12)
+
+    def test_similar_ids_sends_the_filter_and_keeps_own_photos_in_order(self):
+        b = self.backend()
+        rows = b.similar_ids(AL, A1, 200)
+        self.assertEqual(rows, [("c0000001-0000-4000-8000-000000000000", "/lib/a/b", "2024-05-01T10:00:01"),   # partner's photo and the video are gone
+                                ("c0000004-0000-4000-8000-000000000000", "/lib/c", "2024-05-01T10:00:04"),
+                                ("c0000005-0000-4000-8000-000000000000", "", "2024-05-01T10:00:05")])
+        self.assertEqual(FakeImmich.smart, [{"queryAssetId": A1, "size": 200,
+                                            "filter": {"type": {"eq": "IMAGE"}, "visibility": {"eq": "timeline"}, "trashedAt": {"eq": None}}}])
+        self.assertNotIn("withExif", FakeImmich.smart[0])
+        self.assertEqual(self.tokens_seen(), {"tok-alex-key"})
+
+    def test_similar_ids_uses_the_flat_fields_before_immich_3_2(self):
+        FakeImmich.version = {"major": 3, "minor": 1, "patch": 9}
+        b = self.backend()
+        b.similar_ids(AL, A1, 50)
+        self.assertEqual(FakeImmich.smart, [{"queryAssetId": A1, "size": 50, "type": "IMAGE", "visibility": "timeline"}])
+        FakeImmich.smart = []
+        b.version = None                                                                   # unknown version: the current format
+        b.similar_ids(AL, A1, 50)
+        self.assertIn("filter", FakeImmich.smart[0])
+
+    def test_similar_ids_needs_asset_read(self):
+        FakeImmich.keys["tok-alex-key"]["perms"] = ["user.read"]
+        with self.assertRaises(AppError) as cm:
+            self.backend().similar_ids(AL, A1, 200)
+        self.assertEqual(cm.exception.code, "immich_403")
 
     def test_options_calls(self):
         b = self.backend()

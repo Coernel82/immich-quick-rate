@@ -87,3 +87,73 @@ function setupKeyField(input, toggle, demoBox) {
     }
   }
 }
+
+// ---- Scan the API key from a QR code (camera, or an image file). Uses the browser's BarcodeDetector (Chrome / Edge / Safari 17+);
+// nothing is sent anywhere: the code is read in the browser and only the text is put into the key field.
+// A key is printable text without blanks (the same rule as the server's: 8-512 characters).
+const KEY_SHAPE = /^[\x21-\x7e]{8,512}$/;
+function setupQrScan(input, button, msg) {
+  const supported = 'BarcodeDetector' in window;
+  let detector = null, stream = null, timer = 0, box = null;
+  const say = text => { if (msg) msg.textContent = text || ''; };
+  const close = () => {
+    clearInterval(timer); timer = 0;
+    if (stream) { stream.getTracks().forEach(k => k.stop()); stream = null; }
+    if (box) { box.remove(); box = null; }
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  const take = raw => {               // a decoded text: accept it only if it looks like a key
+    const text = String(raw || '').trim();
+    if (!KEY_SHAPE.test(text)) { say(t('key_scan_invalid')); return false; }
+    input.value = text; close(); say(t('key_scan_done')); input.focus();
+    return true;
+  };
+  const read = async source => {
+    detector = detector || new BarcodeDetector({formats: ['qr_code']});
+    const found = await detector.detect(source);
+    return found.length ? found[0].rawValue : null;
+  };
+  button.addEventListener('click', async () => {
+    say('');
+    if (!supported) { say(t('key_scan_unsupported')); return; }
+    if (!window.isSecureContext || !navigator.mediaDevices) { say(t('key_scan_insecure')); return; }
+    box = document.createElement('div'); box.className = 'qrbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', t('key_scan_title'));
+    const card = document.createElement('div'); card.className = 'qrcard';
+    const h = document.createElement('h2'); h.textContent = t('key_scan_title');
+    const video = document.createElement('video'); video.setAttribute('playsinline', ''); video.muted = true;
+    const hint = document.createElement('p'); hint.textContent = t('key_scan_hint');
+    const row = document.createElement('div'); row.className = 'qrrow';
+    const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'btn'; pick.textContent = t('key_scan_file');
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = t('key_scan_close');
+    row.append(pick, cancel); card.append(h, video, hint, row, file); box.append(card); document.body.append(box);
+    document.addEventListener('keydown', onKey, true);
+    cancel.addEventListener('click', close);
+    pick.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0]; file.value = '';
+      if (!f) return;
+      try {
+        const bmp = await createImageBitmap(f);
+        const raw = await read(bmp);
+        if (bmp.close) bmp.close();
+        if (raw === null) hint.textContent = t('key_scan_nocode'); else if (!take(raw)) hint.textContent = t('key_scan_invalid');
+      } catch (e) { hint.textContent = t('key_scan_nocode'); }
+    });
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+      if (!box) { stream.getTracks().forEach(k => k.stop()); stream = null; return; }      // cancelled while the permission prompt was open
+      video.srcObject = stream; await video.play();
+      let busy = false;
+      timer = setInterval(async () => {
+        if (busy || !video.videoWidth) return;
+        busy = true;
+        try { const raw = await read(video); if (raw !== null && !take(raw)) hint.textContent = t('key_scan_invalid'); }
+        catch (e) { /* a frame that cannot be read: try the next one */ }
+        busy = false;
+      }, 250);
+    } catch (e) { if (box) hint.textContent = t('key_scan_denied'); }
+  });
+}

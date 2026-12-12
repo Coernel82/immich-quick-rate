@@ -29,7 +29,9 @@ DEMO_KEYS = {"demo-alex": (ALEX, "Alex", FULL), "demo-sam": (SAM, "Sam", FULL),
              "demo-limited": ("00000000-aaaa-4000-8000-000000000003", "Limited", ["user.read", "asset.view"])}
 DEMO_LOGIN_KEYS = ("demo-alex", "demo-sam")
 
-# (owner, library root, folder, number of images, {index: rating}, number of videos at the end)
+# (owner, library root, folder, number of images, {index: rating}, number of videos at the end[, seconds after the start of the day per
+# photo]); without the last item the photos are 17 minutes apart. Shots at most BURST_GAP seconds apart form a "scene" (a burst): the
+# demo's smart search finds the photos of a scene similar to each other, and their pictures share one colour.
 _ROOT_A = "/photos/alex/"
 _ROOT_B = "/photos/sam/"
 PLAN = [
@@ -39,11 +41,13 @@ PLAN = [
     (ALEX, _ROOT_A, "2021/2021-08-14 Wedding", 22, {0: 5, 1: 5, 7: 2}, 1),
     (ALEX, _ROOT_A, "2022/2022-01-02 Single shot", 1, {0: 3}, 0),             # a folder with one photo (rated)
     (ALEX, _ROOT_A, "2022/2022-03-xx Ski trip", 11, {4: 1, 5: -1}, 2),
-    (ALEX, _ROOT_A, "2023/2023-05-xx City break", 8, {}, 0),
+    (ALEX, _ROOT_A, "2023/2023-05-xx City break", 8, {}, 0, [0, 2, 4, 7, 900, 1800, 1802, 1805]),   # scenes 1-4, 5, 6-8
     (SAM, _ROOT_B, "2026/2026-07-06", 12, {1: 4}, 0),
     (SAM, _ROOT_B, "2026/2026-09-28", 7, {}, 1),
     (SAM, _ROOT_A, "2022/2022-03-xx Ski trip", 5, {}, 0),      # a folder holding photos of both users
 ]
+
+BURST_GAP = 10
 
 # Made-up metadata so that every filter has something to find
 CAMERAS = {ALEX: [("Apple", "iPhone 13"), ("Canon", "EOS R6")], SAM: [("Google", "Pixel 7"), ("Apple", "iPhone 13")]}
@@ -118,33 +122,39 @@ class DemoBackend:
     version = (3, 4, 2)
 
     def __init__(self):
+        self.clip = True                              # False: smart search answers like an Immich without machine learning (tests the fallback)
         self.lock = threading.Lock()
         self.assets = {}                              # id -> dict
         self.folder_map = {ALEX: {}, SAM: {}}        # uid -> path -> [asset]
         n = 0
-        for uid, root, rel, count, ratings, videos in PLAN:
+        for uid, root, rel, count, ratings, videos, *timing in PLAN:
             path = root + rel
             lst = self.folder_map[uid].setdefault(path, [])
             day = datetime(int(rel[:4]), 1, 1, 9, 0, 0) + timedelta(days=(zlib.crc32(rel.encode()) % 300))
+            scene = prev = None                            # index of the first photo of the current scene
             for i in range(count):
                 n += 1
+                when = timedelta(seconds=timing[0][i]) if timing else timedelta(minutes=17 * i + (5 if uid == SAM else 0))
+                if not timing or prev is None or when - prev > timedelta(seconds=BURST_GAP):
+                    scene = i                              # without own timing every photo is a scene of its own
+                prev = when
                 aid = "00000000-0000-4000-8000-%012d" % n
                 kind = "VIDEO" if i >= count - videos else "IMAGE"
-                offset = 5 if uid == SAM else 0        # minutes, so the owners interleave inside a shared folder
+                # (the 5 minutes of Sam's photos make the owners interleave inside a shared folder)
                 make, model = CAMERAS[uid][(n + (1 if "Wedding" in rel else 0)) % 2]
                 country, city = _place(rel)
                 size = [38, 142, 260, 87, 410][n % 5] * MB + n * 1013 if kind == "VIDEO" else 400_000 + ((n * 7919) % 13_000) * 1000
                 person = PEOPLE[uid][(n // 3) % len(PEOPLE[uid])][0] if n % 3 else None
                 albums = ([ALBUM_BEST] if "Wedding" in rel and i < 6 else []) + ([ALBUM_FAMILY] if "Ski trip" in rel else [])
                 tags = ([TAG_HOLIDAY] if any(k in rel for k in ("Beach", "Ski", "City")) else []) + ([TAG_PEOPLE] if i % 4 == 0 else [])
-                stamp = (day + timedelta(minutes=17 * i + offset)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+                stamp = (day + when).strftime("%Y-%m-%dT%H:%M:%S.000Z")
                 a = {"id": aid, "type": kind, "originalFileName": f"IMG_{1000 + i * 7}.{'MP4' if kind == 'VIDEO' else 'JPG'}",
                      "originalPath": f"{path}/IMG_{1000 + i * 7}.JPG", "ownerId": uid,
                      "localDateTime": stamp, "fileCreatedAt": stamp, "isFavorite": n % 11 == 0,
                      "duration": 15_000 + (n * 3_100) % 90_000 if kind == "VIDEO" else None,
                      "exifInfo": {"rating": ratings.get(i), "fileSizeInByte": size, "make": make, "model": model,
                                   "country": country, "city": city},
-                     "_nr": i + 1, "_folder": rel, "_people": [person] if person else [], "_albums": albums, "_tags": tags}
+                     "_nr": i + 1, "_scene": (uid, path, scene), "_hue": scene + 1, "_folder": rel, "_people": [person] if person else [], "_albums": albums, "_tags": tags}
                 self._dimensions(a, kind == "VIDEO", (i + 1) % 4 == 0 and kind != "VIDEO")
                 self.assets[aid] = a
                 lst.append(a)
@@ -213,7 +223,8 @@ class DemoBackend:
         w, h = (1200, 800) if large else (300, 200)
         if portrait:
             w, h = h, w
-        hue = (a["_nr"] * 37 + len(a["_folder"]) * 11 + (90 if uid == SAM else 0)) % 360
+        # photos of one scene (burst) look alike: the colour of the scene's first photo, a few degrees off per photo
+        hue = (a["_hue"] * 37 + len(a["_folder"]) * 11 + (90 if uid == SAM else 0) + 4 * (a["_nr"] - a["_hue"])) % 360
 
         def rgb(hh, s, v):
             return "#%02x%02x%02x" % tuple(int(255 * x) for x in colorsys.hsv_to_rgb((hh % 360) / 360, s, v))
@@ -235,6 +246,21 @@ class DemoBackend:
             f'<text x="{w // 2}" y="{h - h // 14}" font-family="sans-serif" font-size="{max(12, h // 28)}" fill="#fff" '
             f'fill-opacity=".75" text-anchor="middle">demo {a["originalFileName"]}</text></svg>')
         return svg.encode("utf-8"), "image/svg+xml"
+
+    def similar_ids(self, acct, asset_id, pool):
+        """Smart search of the tiny demo library: the photo itself, then the other photos of its scene (a burst), nothing else.
+        Same shape as ImmichBackend.similar_ids: [(id, folder, local time)], most similar (= nearest in time) first."""
+        uid = self._uid(acct)
+        if not self.clip:
+            raise AppError(400, "Immich error HTTP 400: Smart search is not enabled (demo)", "immich_400")
+        a = self.assets.get(asset_id)
+        if not a or a["ownerId"] != uid:
+            raise AppError(400, "Not found or no asset.read access (demo)", "immich_400")
+        with self.lock:
+            same = [b for b in self.assets.values() if b["_scene"] == a["_scene"] and b["type"] == "IMAGE" and b["id"] != a["id"]]
+        same.sort(key=lambda b: abs(b["_nr"] - a["_nr"]))
+        return [(b["id"], b["originalPath"].rsplit("/", 1)[0], b["localDateTime"][:19])
+                for b in ([a] if a["type"] == "IMAGE" else []) + same][:pool]
 
     def video(self, acct, asset_id, range_header=None):
         """The same tiny generated clip for every demo video, with HTTP range support like Immich."""
