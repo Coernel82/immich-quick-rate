@@ -83,6 +83,12 @@ Pfeiltasten besuchen nur Treffer; die Nachbarbilder bleiben der volle Ordnerkont
 Ordnersuche zeigt nur Ordner mit Treffern (mit Anzahl), der Fortschritt bezieht sich auf die gefilterte Menge. Filter brauchen
 **Immich 3.2 oder neuer**.
 
+**Ordner ausschließen** (oben im Panel): beliebig viele Regeln, als Chips mit × entfernbar – ein Begriff (`Rebecca`) oder ein Muster
+mit `*` (beliebige Zeichen) und `?` (ein Zeichen), z. B. `*/WhatsApp/*`, ohne Rücksicht auf Groß-/Kleinschreibung irgendwo im
+Ordnerpfad. Passende Ordner fehlen in Ordnerliste, Navigation, Nachbarbildern, Vergleichsmodus und Fortschritt. Die Regeln werden
+**pro Immich-Benutzer** (der angemeldete) in `excludes.json` im Datenverzeichnis gespeichert, überstehen das Abmelden und bleiben bei
+„Alle zurücksetzen“ erhalten. Sie brauchen keine Immich-Suche und funktionieren mit jeder Immich-Version.
+
 ## Videos
 
 Videos lassen sich in der App abspielen und bewerten. `K` oder ein Klick startet die Wiedergabe (nie automatisch, also kein

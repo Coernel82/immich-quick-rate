@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
+### Added
+- Folder exclusions: in the filter panel, any number of rules (a term or a pattern with `*` / `?`) hide folders whose path matches, from the folder list, navigation, neighbours, compare mode and progress. They show as chips with ×, are saved per Immich user (`excludes.json`) and survive signing out; "Reset all" keeps them. They need no Immich search, so the filter button is now always shown.
+- Zoom buttons (− / +) in the header: they resize the thumbnail grid next to the photo and the compare grid, live and remembered in the browser.
+- Compare mode: when zoomed in, the group becomes a carousel that slides sideways.
+
+### Fixed
+- Compare mode on phones: tiles could overlap; phones now use the same fixed grid as the desktop.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
@@ -79,7 +89,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.0.0...v1.1.0
