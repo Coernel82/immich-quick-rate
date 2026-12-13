@@ -174,7 +174,8 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .timg{position:relative;flex:1;min-height:0;background:var(--frame) center/contain no-repeat}
 .timg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0}
 .timg img.ok{opacity:1}
-.rmark{position:absolute;left:8px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+/* the start photo: a neutral label, never the accent colour - the accent frame alone marks the active tile */
+.rmark{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:var(--r-pill);background:rgba(0,0,0,.65);color:#fff;font-size:var(--fs-sm);line-height:1.4;pointer-events:none}
 .tcap{flex:none;height:46px;padding:5px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:var(--fs-sm);line-height:1.25;min-width:0}
 .tcap .l1,.tcap .l2{display:flex;align-items:baseline;gap:var(--s2);min-width:0;white-space:nowrap}
 .tcap .tm{flex:none;font-variant-numeric:tabular-nums;font-weight:600}

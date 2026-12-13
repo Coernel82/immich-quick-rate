@@ -655,7 +655,7 @@ function cmpDraw() {
       img.src = imageUrl(x.id, 'preview', x.uid);
       if (x.ref) {
         const mark = document.createElement('span');
-        mark.className = 'rmark'; mark.title = t('cmp_ref'); box.appendChild(mark);
+        mark.className = 'rmark'; mark.title = t('cmp_ref'); mark.textContent = t('cmp_ref_label'); box.appendChild(mark);
       }
     });
   }
