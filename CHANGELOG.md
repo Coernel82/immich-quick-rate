@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
+### Added
+- Compare mode: magnet button above the grid. With the carousel (zoomed in), slide left or right to look at the neighbours; on letting go the active tile glides back to the middle. Greyed out when everything fits on the screen; remembered in the browser.
+
+### Fixed
+- Compare mode: the start photo was marked with a dot in the accent colour, the same colour as the frame of the active tile, so it was unclear which tile a rating goes to. The start photo now carries a neutral "Start" label; only the accent frame marks the active tile.
+
+### Security
+- Sign-in brake behind a reverse proxy (`TRUST_PROXY=true`): the client address is now the **last** entry of `X-Forwarded-For` (the one the proxy added). The first entry comes from the client, so a fresh fake address per attempt bypassed the limit of 5 failed sign-ins per 10 minutes.
+- Rating protocol (`ratings.csv`): a cell that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) is stored with a leading `'`, so opening the file in Excel or LibreOffice runs nothing. The previous rating sent by the browser is only kept if it is 1-5, and a folder path longer than 2000 characters is refused.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added
@@ -89,7 +101,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.0...v1.1.1

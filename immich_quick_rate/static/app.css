@@ -160,13 +160,19 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 #stage.cmp{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"cmp"}
 #stage.cmp #left,#stage.cmp #middle,#stage.cmp #right{display:none}
 #cmp{grid-area:cmp;display:flex;flex-direction:column;gap:var(--s2);min-height:0;min-width:0}
-#cmpHead{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);justify-content:center;min-height:22px;color:var(--muted);font-size:var(--fs-sm);text-align:center}
+#cmpBar{flex:none;display:flex;align-items:center;gap:var(--s2);min-width:0}
+#cmpBar::before{content:"";flex:none;width:32px}          /* keeps the text centred over the grid */
+.ib.sm{min-width:32px;height:32px;padding:0 6px;flex:none}
+.ib:disabled{opacity:.35;cursor:default}
+#cmpHead{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);justify-content:center;min-height:22px;color:var(--muted);font-size:var(--fs-sm);text-align:center}
 #cmpHead .hint{color:var(--star-ink)}
 #cmpGrid{--cmp-gap:var(--s3);flex:1;min-height:0;display:grid;gap:var(--cmp-gap);overflow:hidden;
   grid-template-columns:repeat(var(--cmp-cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--cmp-rows,1),minmax(0,1fr))}
 /* zoomed in: more photos than fit on the screen -> pages that slide sideways (column by column) */
 #cmpGrid.slide{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--cmp-cols,2) - 1) * var(--cmp-gap)) / var(--cmp-cols,2));
   overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+/* magnet on: the carousel rests with a photo in the middle */
+#cmpGrid.slide.magnet .tile{scroll-snap-align:center}
 .tile{scroll-snap-align:start;display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;background:var(--surface);border:3px solid transparent;border-radius:var(--r-md);overflow:hidden;
   color:var(--text);text-align:left;transition:border-color var(--ease),box-shadow var(--ease)}
 .tile:hover{border-color:var(--border-strong)}
@@ -174,7 +180,8 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .timg{position:relative;flex:1;min-height:0;background:var(--frame) center/contain no-repeat}
 .timg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0}
 .timg img.ok{opacity:1}
-.rmark{position:absolute;left:8px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+/* the start photo: a neutral label, never the accent colour - the accent frame alone marks the active tile */
+.rmark{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:var(--r-pill);background:rgba(0,0,0,.65);color:#fff;font-size:var(--fs-sm);line-height:1.4;pointer-events:none}
 .tcap{flex:none;height:46px;padding:5px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:var(--fs-sm);line-height:1.25;min-width:0}
 .tcap .l1,.tcap .l2{display:flex;align-items:baseline;gap:var(--s2);min-width:0;white-space:nowrap}
 .tcap .tm{flex:none;font-variant-numeric:tabular-nums;font-weight:600}

@@ -59,9 +59,13 @@ Sitzung aufnehmen; oben wählt man, wessen Fotos drankommen (Bewerten geht in Im
 
 Mit `C` (oder dem Knopf links neben dem Filter-Knopf) schaltet man den Vergleichsmodus ein und aus (die Wahl merkt sich der Browser).
 Dann zeigt die Bühne das aktuelle Foto zusammen mit den ähnlichen Fotos als Kachelraster. `1`–`5`, `0` und die Sternknöpfe bewerten die
-Kachel mit dem Akzentrahmen; danach wird die nächste offene Kachel aktiv. Sind alle bewertet, geht es zum nächsten Foto, das nicht in der
+Kachel mit dem Akzentrahmen (nur sie ist aktiv; das Schild „Start“ markiert lediglich das Ausgangsfoto); danach wird die nächste offene Kachel aktiv. Sind alle bewertet, geht es zum nächsten Foto, das nicht in der
 Gruppe ist (oder zum nächsten Ordner). `←` `→` oder Wischen und Anklicken wechseln die Kachel, die Leertaste überspringt die ganze Gruppe,
 `U` macht die letzte Bewertung an Ort und Stelle rückgängig, `Esc` beendet den Modus. Videos erscheinen immer in der normalen Ansicht.
+
+Hineingezoomt (`+`) passen nicht mehr alle Kacheln auf den Bildschirm, sie werden zum Karussell, das man seitwärts wischt. Der Magnetknopf
+über dem Raster (rechts) lässt es zurückfedern: nach links oder rechts wischen, um die Nachbarn anzusehen, loslassen, und die aktive Kachel
+gleitet zurück in die Mitte. Passt alles auf den Bildschirm, ist der Knopf ausgegraut; die Wahl merkt sich der Browser.
 
 „Ähnlich“ heißt: Immichs Suche (CLIP, `POST /search/smart`) nennt das Foto unter den 200 ähnlichsten der **ganzen** Mediathek (Immich liefert
 keinen Ähnlichkeitswert, dieser Pool ist die Schwelle) **und** es wurde höchstens `SIMILAR_WINDOW_MINUTES` Minuten vor oder nach dem

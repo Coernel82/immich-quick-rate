@@ -194,11 +194,15 @@ since Immich 3.2). How it works:
 
 Press `C` (or the button left of the filter button) to switch the mode on or off; the choice is remembered in the browser. While it is
 on, the stage shows the current photo together with the photos that are similar to it as a grid of large tiles. The tile with the
-accent outline is the active one: `1`-`5`, `0`, the star buttons and the clear button rate *it*, `←` `→` (or a swipe) and a click move
+accent outline is the active one (the "Start" label only marks the photo you came from): `1`-`5`, `0`, the star buttons and the clear button rate *it*, `←` `→` (or a swipe) and a click move
 the active tile. After a rating the next tile that is still to do becomes active; when all are rated the app moves on to the next photo
 to work on that is not in the group (or the next folder), and its group appears. `Space` skips the whole group, `U` undoes the last
 rating in place, `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
 capture time, the file name, the rating and, for a photo of another folder, the folder name.
+
+Zoomed in (`+`), the tiles no longer all fit and become a carousel you slide sideways. The magnet button above the grid (right) makes it
+spring back: slide left or right to look at the neighbours, let go, and the active tile glides back to the middle. The button is greyed
+out when everything fits on the screen; the browser remembers the choice.
 
 How "similar" is decided:
 

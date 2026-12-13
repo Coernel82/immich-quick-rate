@@ -40,6 +40,21 @@ def log(*a):
     print(time.strftime("%F %T"), *a, file=sys.stderr, flush=True)
 
 
+MAX_PATH = 2000            # longest folder path accepted from the browser
+CSV_FORMULA = ("=", "+", "-", "@", "\t", "\r")    # a cell starting like this is a formula in Excel / LibreOffice
+
+
+def csv_cell(v):
+    """A protocol value that a spreadsheet will not run as a formula (a leading ' marks it as text)."""
+    s = "" if v is None else str(v)
+    return "'" + s if s.startswith(CSV_FORMULA) else s
+
+
+def csv_text(s):
+    """The value as it was before csv_cell."""
+    return s[1:] if s.startswith("'") and s[1:].startswith(CSV_FORMULA) else s
+
+
 def path_prefixes(path):
     parts = [t for t in path.split("/") if t]
     return ["/" + "/".join(parts[:k]) for k in range(1, len(parts) + 1)]
@@ -646,14 +661,16 @@ class App:
         uid = d.get("uid") if isinstance(d.get("uid"), str) else None
         if not isinstance(aid, str) or not UUID_RE.match(aid):
             raise AppError(400, "id missing or invalid", "bad_request")
-        if not isinstance(path, str):
-            raise AppError(400, "path must be a string", "bad_request")
+        if not isinstance(path, str) or len(path) > MAX_PATH:
+            raise AppError(400, "path must be a string of at most %d characters" % MAX_PATH, "bad_request")
         if rating is not None and (not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 5):
             raise AppError(400, "rating must be 1-5 or null", "bad_request")
         if not ses.account(uid):
             uid = None
         cached_uid, image = self._find(ses, aid, path, uid)
         old = image["rating"] if image else d.get("old")
+        if old is not None and (not isinstance(old, int) or isinstance(old, bool) or not 1 <= old <= 5):
+            old = None            # the browser's value goes into the protocol: only a real rating is kept
         name = image["name"] if image else ""
         candidates = [ses.account(uid or cached_uid)] if (uid or cached_uid) else list(ses.accounts)
         for k, acct in enumerate(candidates):
@@ -678,7 +695,7 @@ class App:
                 if u == uid and aid in m[1].get(path, ()):
                     m[1][path][aid] = rating
         row = [datetime.now().astimezone().isoformat(timespec="seconds"), aid,
-               (path + "/" + name) if name else path, "" if old is None else old, "" if rating is None else rating, uid]
+               csv_cell((path + "/" + name) if name else path), "" if old is None else old, "" if rating is None else rating, uid]
         with self.file_lock:
             with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
                 csv.writer(f).writerow(row)
@@ -778,8 +795,8 @@ class App:
         burst of the folder. Every Immich call uses the key of one of the session's accounts, so only its own photos can appear."""
         if not isinstance(aid, str) or not UUID_RE.match(aid):
             raise AppError(400, "id missing or invalid", "bad_request")
-        if not isinstance(path, str):
-            raise AppError(400, "path must be a string", "bad_request")
+        if not isinstance(path, str) or len(path) > MAX_PATH:
+            raise AppError(400, "path must be a string of at most %d characters" % MAX_PATH, "bad_request")
         uid = uid if isinstance(uid, str) and ses.account(uid) else None
         ref_uid, ref = self._find(ses, aid, path, uid)
         if not ref:
@@ -815,7 +832,8 @@ class App:
     def api_recent(self, ses, n=30):
         out = []
         for z in self._protocol_rows({a["id"] for a in ses.accounts})[-n:]:
-            path = z[2].rsplit("/", 1)[0] if "/" in z[2] else z[2]
+            full = csv_text(z[2])
+            path = full.rsplit("/", 1)[0] if "/" in full else full
             try:
                 out.append({"time": z[0], "id": z[1], "path": path, "uid": z[5],
                             "old": int(z[3]) if z[3] != "" else None, "new": int(z[4]) if z[4] != "" else None})
