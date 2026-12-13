@@ -138,7 +138,6 @@ function render() {
   if (c) {
     if (img.dataset.id !== c.id) {
       img.dataset.id = c.id;
-      setZoom(1);
       $('frame').style.backgroundImage = 'url("' + imageUrl(c.id, 'thumbnail', c.uid) + '")';   // placeholder until the preview is there
       img.style.visibility = 'hidden';
       img.onload = () => {
@@ -207,6 +206,9 @@ player.addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); }
 const NB = {thumb: 160, sideMin: 104, midMin: 320, arMin: 0.6, arMax: 2.2, arFirst: 4 / 3, stretch: 1.12, max: 40, phone: 3};   // max = upper limit of /api/context
 const AR_PROBE = [NB.arMin, 0.75, 1, 4 / 3, 1.5, NB.arMax];     // shapes tried to find out how many neighbours this window can show at most
 let layoutTimer = 0;
+const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.6, 2];
+const zoomF = () => ZOOMS[S.zoomIdx != null ? S.zoomIdx : 3];
+const phoneN = () => Math.min(6, Math.max(1, Math.round(NB.phone / zoomF())));
 const arOf = c => c && (S.arFix[c.id] || c.ar) || null;       // shape of a photo: the measured one wins over what Immich said
 const curAr = () => arOf(cur());
 // Safety net: the loaded picture (or video) shows the real shape. If Immich's size was missing or off by more than 5% (e.g. not turned
@@ -227,7 +229,7 @@ function stageLayout(ar) {
   const gap = px(cs.columnGap), tg = px(getComputedStyle($('left')).columnGap);
   const frameH = $('frame').clientHeight || H * 0.8;
   const maxMid = Math.max(NB.midMin, W - 2 * gap - 2 * NB.sideMin);
-  const rows0 = Math.max(1, Math.round((H + tg) / (NB.thumb * 0.75 + tg)));
+  const rows0 = Math.max(1, Math.round((H + tg) / (NB.thumb * zoomF() * 0.75 + tg)));
   const cw0 = (H - (rows0 - 1) * tg) / rows0 * 4 / 3;               // 4:3 cells that fill the height exactly
   const fit = a => {
     a = Math.max(NB.arMin, Math.min(NB.arMax, a));
@@ -253,8 +255,8 @@ function applyLayout(ar) {
   S.lay = L;
   return changed;
 }
-const capacity = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()), S.lay)).cap;          // thumbnails per side shown now
-const contextWanted = () => PHONE.matches ? NB.phone : (S.lay || (applyLayout(curAr()), S.lay)).maxCap;    // neighbours per side to ask the server for
+const capacity = () => PHONE.matches ? phoneN() : (S.lay || (applyLayout(curAr()), S.lay)).cap;          // thumbnails per side shown now
+const contextWanted = () => PHONE.matches ? phoneN() : (S.lay || (applyLayout(curAr()), S.lay)).maxCap;    // neighbours per side to ask the server for
 new ResizeObserver(() => {
   clearTimeout(layoutTimer);
   layoutTimer = setTimeout(() => { if (!PHONE.matches && applyLayout(curAr()) && S.folder && !S.cmp.view) sides(); }, 100);
@@ -691,15 +693,19 @@ $('cmpGrid').addEventListener('click', e => {
   if (!tile || S.locked) return;
   S.cmp.active = +tile.dataset.k; cmpDraw();
 });
-let zoom = 1;
-function setZoom(z) {
-  zoom = Math.min(5, Math.max(1, Math.round(z * 100) / 100));
-  $('image').style.setProperty('--zoom', zoom);
-  $('btnZoomOut').disabled = zoom <= 1; $('btnZoomIn').disabled = zoom >= 5;
+// Zoom of the thumbnail grid: bigger = larger cells and fewer of them (desktop), fewer per side (phone). Live, no reload.
+function setZoom(i, save = true) {
+  S.zoomIdx = Math.min(ZOOMS.length - 1, Math.max(0, i));
+  if (save) { try { localStorage.setItem('iqr_zoom', S.zoomIdx); } catch (e) { /* no storage */ } }
+  $('btnZoomOut').disabled = S.zoomIdx <= 0; $('btnZoomIn').disabled = S.zoomIdx >= ZOOMS.length - 1;
+  $('stage').style.setProperty('--pn', phoneN());
+  applyLayout(curAr());
+  if (S.folder && !S.cmp.view) sides();
 }
-$('btnZoomIn').onclick = () => setZoom(zoom * 1.5);
-$('btnZoomOut').onclick = () => setZoom(zoom / 1.5);
-setZoom(1);
+$('btnZoomIn').onclick = () => setZoom(S.zoomIdx + 1);
+$('btnZoomOut').onclick = () => setZoom(S.zoomIdx - 1);
+let z0 = 3; try { z0 = parseInt(localStorage.getItem('iqr_zoom'), 10); } catch (e) { /* no storage */ }
+setZoom(Number.isInteger(z0) ? z0 : 3, false);
 $('btnCompare').onclick = () => cmpToggle();
 $('btnCompare').classList.toggle('on', S.cmp.on); $('btnCompare').setAttribute('aria-pressed', String(S.cmp.on));
 
