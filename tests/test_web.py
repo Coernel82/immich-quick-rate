@@ -108,6 +108,21 @@ class LoginTests(unittest.TestCase):
         # even the right key is refused while blocked - and Immich is not asked at all
         self.assertEqual(self.app.login()[0].status, 429)
 
+    def test_brake_uses_the_address_the_proxy_appended(self):
+        # behind a proxy the client can put anything in front of X-Forwarded-For; only the last entry (the proxy's) counts
+        app = RunningApp(trust_proxy=True)
+        self.addCleanup(app.close)
+        for k in range(5):
+            h = dict(JSON, **{"X-Forwarded-For": "10.0.0.%d, 203.0.113.7" % k})
+            r, _ = app.request("POST", "/api/login", {"key": "wrong-key-here"}, h, cookie=False)
+            self.assertEqual(r.status, 401)
+        h = dict(JSON, **{"X-Forwarded-For": "10.9.9.9, 203.0.113.7"})
+        r, _ = app.request("POST", "/api/login", {"key": "wrong-key-here"}, h, cookie=False)
+        self.assertEqual(r.status, 429)
+        h = dict(JSON, **{"X-Forwarded-For": "203.0.113.8"})              # another real client is not affected
+        r, _ = app.request("POST", "/api/login", {"key": "wrong-key-here"}, h, cookie=False)
+        self.assertEqual(r.status, 401)
+
     def test_brake_comes_before_the_request_to_immich(self):
         calls = []
         backend = DemoBackend()
@@ -227,6 +242,22 @@ class DemoEndpointTests(unittest.TestCase):
                      {"id": "../../etc/passwd", "rating": 3}, {"rating": 3}):
             status, r = self.app.post_json("/api/rate", body)
             self.assertEqual((status, r["code"]), (400, "bad_request"), body)
+
+    def test_protocol_takes_no_formulas_and_no_made_up_values(self):
+        import csv, os
+        good = "00000000-0000-4000-8000-000000000001"      # Alex's photo; the path is not cached, so the browser's "old" would be used
+        status, r = self.app.post_json("/api/rate", {"id": good, "uid": ALEX, "path": "=2+5+cmd|calc!A0", "rating": 4,
+                                                     "old": "=1+1"})
+        self.assertEqual((status, r["old"]), (200, None))
+        status, r = self.app.post_json("/api/rate", {"id": good, "uid": ALEX, "path": "/a" * 1001, "rating": 4})
+        self.assertEqual((status, r["code"]), (400, "bad_request"))
+        with open(os.path.join(self.app.cfg.data_dir, "ratings.csv"), newline="", encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][2], "'=2+5+cmd|calc!A0")
+        self.assertEqual(rows[0][3], "")
+        _, recent = self.app.get_json("/api/recent")
+        self.assertEqual(recent["recent"][-1]["path"], "=2+5+cmd|calc!A0")   # shown as it was sent
 
     def test_rating_someone_elses_photo_with_wrong_owner_falls_back_to_the_right_key(self):
         # id 00..01 belongs to Alex; claim it is Sam's -> Sam's key is refused, the app tries the next key

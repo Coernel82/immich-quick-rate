@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- Sign-in brake behind a reverse proxy (`TRUST_PROXY=true`): the client address is now the **last** entry of `X-Forwarded-For` (the one the proxy added). The first entry comes from the client, so a fresh fake address per attempt bypassed the limit of 5 failed sign-ins per 10 minutes.
+- Rating protocol (`ratings.csv`): a cell that starts like a spreadsheet formula (`=`, `+`, `-`, `@`) is stored with a leading `'`, so opening the file in Excel or LibreOffice runs nothing. The previous rating sent by the browser is only kept if it is 1-5, and a folder path longer than 2000 characters is refused.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added

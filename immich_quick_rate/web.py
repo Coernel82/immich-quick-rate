@@ -90,7 +90,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- helpers
     def client_ip(self):
         if self.cfg.trust_proxy:
-            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            # the proxy appends the address it sees, so only the LAST entry is trustworthy; everything before it
+            # comes from the client and could be anything (a fresh fake address per attempt would defeat the brake)
+            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
             try:
                 return str(ipaddress.ip_address(fwd))
             except ValueError:
