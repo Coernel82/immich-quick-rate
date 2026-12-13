@@ -162,8 +162,11 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 #cmp{grid-area:cmp;display:flex;flex-direction:column;gap:var(--s2);min-height:0;min-width:0}
 #cmpHead{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);justify-content:center;min-height:22px;color:var(--muted);font-size:var(--fs-sm);text-align:center}
 #cmpHead .hint{color:var(--star-ink)}
-#cmpGrid{--cmp-gap:var(--s3);flex:1;min-height:0;display:grid;gap:var(--cmp-gap);grid-auto-flow:column;grid-template-rows:repeat(var(--cmp-rows,1),minmax(0,1fr));
-  grid-auto-columns:calc((100% - (var(--cmp-cols,2) - 1) * var(--cmp-gap)) / var(--cmp-cols,2));overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+#cmpGrid{--cmp-gap:var(--s3);flex:1;min-height:0;display:grid;gap:var(--cmp-gap);overflow:hidden;
+  grid-template-columns:repeat(var(--cmp-cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--cmp-rows,1),minmax(0,1fr))}
+/* zoomed in: more photos than fit on the screen -> pages that slide sideways (column by column) */
+#cmpGrid.slide{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--cmp-cols,2) - 1) * var(--cmp-gap)) / var(--cmp-cols,2));
+  overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
 .tile{scroll-snap-align:start;display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;background:var(--surface);border:3px solid transparent;border-radius:var(--r-md);overflow:hidden;
   color:var(--text);text-align:left;transition:border-color var(--ease),box-shadow var(--ease)}
 .tile:hover{border-color:var(--border-strong)}
@@ -360,9 +363,7 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   .side .th{width:calc((100% - 5px*(var(--pn,3) - 1))/var(--pn,3));max-height:none;flex:none;aspect-ratio:1/1;border-radius:var(--r-sm)}
   .th .st{font-size:10px;padding-top:6px}
   .th .from{display:none}
-  #cmpGrid{--cmp-gap:var(--s2);grid-template-rows:none;grid-auto-rows:auto;align-content:center}
-  .tile{flex:none;align-self:start}
-  .timg{flex:none;aspect-ratio:var(--ar,1.3333)}
+  #cmpGrid{--cmp-gap:var(--s2)}
   #frame{border-radius:var(--r-md)}
   .info{align-items:flex-start;gap:var(--s3);min-height:40px}
   .meta .name{font-size:var(--fs-sm)}

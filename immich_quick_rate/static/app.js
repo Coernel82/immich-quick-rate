@@ -672,12 +672,11 @@ function cmpDraw() {
   if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 // Desktop: as many columns as give the biggest pictures. A picture is limited by the width of its cell and by the height of its cell minus the
-// caption (times the average shape of the group); the best number of columns is tried out. Phone: two columns, scrolling.
+// caption (times the average shape of the group); the best number of columns is tried out (phone and desktop alike).
 function cmpLayout() {
   const m = S.cmp, g = $('cmpGrid'), n = m.items.length;
   if (!m.view || !n) return;
   const z = zoomF();
-  if (PHONE.matches) { g.style.setProperty('--cmp-cols', Math.min(n, Math.max(1, Math.round(2 / z)))); g.style.removeProperty('--cmp-rows'); return; }
   const cs = getComputedStyle(g), gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0, W = g.clientWidth, H = g.clientHeight;
   const ar = m.items.reduce((a, x) => a + (arOf(x) || 4 / 3), 0) / n;
   let best = {size: -Infinity, cols: 1, rows: n};
@@ -688,7 +687,7 @@ function cmpLayout() {
   }
   // zoom: the best fit is the middle stage; zoomed in, fewer columns / rows are on the screen and the rest is reached by sliding sideways
   const cols = Math.min(n, Math.max(1, Math.round(best.cols / z))), rows = Math.max(1, Math.min(Math.ceil(n / cols), Math.round(best.rows / z)));
-  g.style.setProperty('--cmp-cols', cols); g.style.setProperty('--cmp-rows', rows);
+  g.style.setProperty('--cmp-cols', cols); g.style.setProperty('--cmp-rows', rows); g.classList.toggle('slide', cols * rows < n);
 }
 new ResizeObserver(() => { if (S.cmp.view) cmpLayout(); }).observe($('cmpGrid'));
 $('cmpGrid').addEventListener('click', e => {
