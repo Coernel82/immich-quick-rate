@@ -140,6 +140,7 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   border-radius:var(--r-lg);overflow:hidden;touch-action:pan-y}
 #image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}      /* same box and fit as the placeholder behind it */
 #frame.dim #image{opacity:.5}
+#image{transform:scale(var(--zoom,1));transform-origin:center;transition:transform .12s ease-out}
 #vbadge{position:absolute;right:var(--s3);top:var(--s3);background:rgba(0,0,0,.62);border-radius:var(--r-sm);padding:3px 10px;font-size:var(--fs-sm);color:#fff;backdrop-filter:blur(4px);pointer-events:none}
 #vbadge:empty{display:none}
 #player{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:2}

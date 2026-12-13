@@ -138,6 +138,7 @@ function render() {
   if (c) {
     if (img.dataset.id !== c.id) {
       img.dataset.id = c.id;
+      setZoom(1);
       $('frame').style.backgroundImage = 'url("' + imageUrl(c.id, 'thumbnail', c.uid) + '")';   // placeholder until the preview is there
       img.style.visibility = 'hidden';
       img.onload = () => {
@@ -690,6 +691,15 @@ $('cmpGrid').addEventListener('click', e => {
   if (!tile || S.locked) return;
   S.cmp.active = +tile.dataset.k; cmpDraw();
 });
+let zoom = 1;
+function setZoom(z) {
+  zoom = Math.min(5, Math.max(1, Math.round(z * 100) / 100));
+  $('image').style.setProperty('--zoom', zoom);
+  $('btnZoomOut').disabled = zoom <= 1; $('btnZoomIn').disabled = zoom >= 5;
+}
+$('btnZoomIn').onclick = () => setZoom(zoom * 1.5);
+$('btnZoomOut').onclick = () => setZoom(zoom / 1.5);
+setZoom(1);
 $('btnCompare').onclick = () => cmpToggle();
 $('btnCompare').classList.toggle('on', S.cmp.on); $('btnCompare').setAttribute('aria-pressed', String(S.cmp.on));
 
