@@ -94,6 +94,8 @@ class App:
         self.strip_prefixes = sorted(strip_prefixes, key=len, reverse=True)
         os.makedirs(data_dir, exist_ok=True)
         self.csv_path = os.path.join(data_dir, "ratings.csv")
+        self.excl_path = os.path.join(data_dir, "excludes.json")      # {Immich user id: [folder exclusion patterns]}
+        self.excludes = self._load_excludes()
         self.lock = threading.RLock()
         self.file_lock = threading.Lock()
         # caches: all keyed by the Immich user id (never global)
@@ -176,6 +178,38 @@ class App:
     def caps(self, ses):
         return self.b.capabilities(ses.accounts)
 
+    # --- Folder exclusions: kept per Immich user (the one who signed in), so they survive signing out
+    def _load_excludes(self):
+        try:
+            with open(self.excl_path, encoding="utf-8") as f:
+                data = json.load(f)
+            return {u: flt.normalize({"exclude": p})["exclude"] for u, p in data.items() if isinstance(u, str)}
+        except (OSError, ValueError, AppError, AttributeError):
+            return {}
+
+    def _excludes_of(self, ses):
+        with self.lock:
+            return list(self.excludes.get(ses.accounts[0]["id"], [])) if ses.accounts else []
+
+    def _save_excludes(self, ses, patterns):
+        if not ses.accounts:
+            return
+        with self.lock:
+            uid = ses.accounts[0]["id"]
+            if self.excludes.get(uid, []) == patterns:
+                return
+            if patterns:
+                self.excludes[uid] = list(patterns)
+            else:
+                self.excludes.pop(uid, None)
+            tmp = self.excl_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.excludes, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self.excl_path)
+
+    def _excluder(self, ses, f=None):
+        return flt.excluder((f or self.current_filters(ses))["exclude"])
+
     # --- Folders
     def display(self, path):
         for p in self.strip_prefixes:
@@ -199,11 +233,14 @@ class App:
         """Merged folder list of the selected accounts (same path = one folder)."""
         entries = [self.user_folder_list(a, fresh) for a in self.selection(ses)]
         if len(entries) == 1:
-            return entries[0][1]
-        everything = set()
-        for e in entries:
-            everything |= e[2]
-        return sorted(everything, key=lambda p: (p.casefold(), p))
+            out = entries[0][1]
+        else:
+            everything = set()
+            for e in entries:
+                everything |= e[2]
+            out = sorted(everything, key=lambda p: (p.casefold(), p))
+        hidden = self._excluder(ses)
+        return [p for p in out if not hidden(p)] if hidden else out
 
     def _non_primary(self, acct):
         uid = acct["id"]
@@ -252,7 +289,11 @@ class App:
     def images(self, ses, path, max_age=FOLDER_TTL):
         """Images of a folder from all selected accounts that have photos there, merged by capture time.
         Videos are included when the media filter is not 'photos only'."""
-        videos = self.current_filters(ses)["media"] != "photo"
+        f = self.current_filters(ses)
+        hidden = flt.excluder(f["exclude"])
+        if hidden and hidden(path):
+            return []                                   # an excluded folder is empty, whoever asks for it
+        videos = f["media"] != "photo"
         out = []
         for acct in self.selection(ses):
             if path in self.user_folder_list(acct)[2]:
@@ -365,6 +406,7 @@ class App:
             f = flt.normalize({})
         if flt.needs_search(f) and not self.caps(ses)["search"]:
             f = flt.normalize({})        # keys or Immich changed since: back to the classic view
+        f["exclude"] = self._excludes_of(ses)        # the stored list is the truth (it outlives the session)
         return f
 
     def search_active(self, ses, f=None):
@@ -405,9 +447,12 @@ class App:
     def target_folders(self, ses):
         """{folder: number of photos to work on} for the current criteria and selected accounts."""
         f = self.current_filters(ses)
+        hidden = flt.excluder(f["exclude"])
         out = {}
         for acct in self.selection(ses):
             for folder, ids in self.match_rows(acct, f).items():
+                if hidden and hidden(folder):
+                    continue
                 n = sum(1 for r in ids.values() if flt.status_ok(f["status"], r))
                 if n:
                     out[folder] = out.get(folder, 0) + n
@@ -428,6 +473,7 @@ class App:
         if flt.needs_search(f):                       # search first: an error leaves the old criteria in place
             for acct in self.selection(ses):
                 self.match_rows(acct, f, fresh=bool(d.get("refresh")))
+        self._save_excludes(ses, f["exclude"])
         ses.update(filters=f)
         return self.api_filters(ses)
 
@@ -437,14 +483,16 @@ class App:
         if flt.needs_search(f) and not self.caps(ses)["search"]:
             raise AppError(400, "Filters need Immich 3.2 or newer and API keys with the 'asset.read' permission", "filters_unavailable")
         hits = 0
+        hidden = flt.excluder(f["exclude"])
         if flt.needs_search(f):
             for acct in self.selection(ses):
-                for ids in self.match_rows(acct, f).values():
-                    hits += sum(1 for r in ids.values() if flt.status_ok(f["status"], r))
+                for folder, ids in self.match_rows(acct, f).items():
+                    if not (hidden and hidden(folder)):
+                        hits += sum(1 for r in ids.values() if flt.status_ok(f["status"], r))
         else:
             types = tuple(flt.types(f))
             for acct in self.selection(ses):
-                total, unrated, _exact = self._user_numbers(ses, acct, types)
+                total, unrated, _exact = self._user_numbers(ses, acct, types, f["exclude"])
                 hits += unrated if f["status"] == "unrated" else total
         return {"hits": hits}
 
@@ -484,25 +532,28 @@ class App:
         return {"items": out}
 
     # --- Progress
-    def _foreign_prefixes(self, ses, acct):
-        """Path prefixes that only hold the session's other accounts' photos (the statistics also count partners' photos)."""
-        if getattr(self.b, "exact_counts", False):      # demo backend counts only the user's own photos
-            return [], True
+    def _foreign_prefixes(self, ses, acct, patterns=()):
+        """Path prefixes whose photos must not be counted: those that only hold the session's other accounts' photos (the statistics
+        also count partners' photos) or only the account's excluded folders."""
         mine = self.user_folder_list(acct)[1]
-        foreign = []
-        for other in ses.accounts:
-            if other["id"] != acct["id"]:
-                foreign.extend(self.user_folder_list(other)[1])
+        hidden = flt.excluder(list(patterns))
+        foreign = [p for p in mine if hidden(p)] if hidden else []
+        if foreign:
+            mine = [p for p in mine if not hidden(p)]
+        if not getattr(self.b, "exact_counts", False):      # the demo backend counts only the user's own photos
+            for other in ses.accounts:
+                if other["id"] != acct["id"]:
+                    foreign.extend(self.user_folder_list(other)[1])
         return exclusive_prefixes(mine, foreign) if foreign else ([], True)
 
-    def _user_numbers(self, ses, acct, types):
+    def _user_numbers(self, ses, acct, types, patterns=()):
         uid = acct["id"]
-        key = (uid, types, tuple(sorted(a["id"] for a in ses.accounts if a["id"] != uid)))
+        key = (uid, types, tuple(sorted(a["id"] for a in ses.accounts if a["id"] != uid)), tuple(patterns))
         with self.lock:
             e = self.stats.get(key)
             if e and time.time() - e[0] <= STATS_TTL:
                 return e[1], e[2], e[3]
-        prefixes, exact = self._foreign_prefixes(ses, acct)
+        prefixes, exact = self._foreign_prefixes(ses, acct, patterns)
         total, unrated = self.b.count(acct, prefixes, types)
         k = len(self._non_primary(acct))        # non-primary stack members (unrated) do not count
         total, unrated = total - k, max(0, unrated - k)
@@ -513,9 +564,10 @@ class App:
     def _numbers(self, ses):
         total = unrated = 0
         exact = True
-        types = tuple(flt.types(self.current_filters(ses)))
+        f = self.current_filters(ses)
+        types = tuple(flt.types(f))
         for acct in self.selection(ses):
-            g, o, x = self._user_numbers(ses, acct, types)
+            g, o, x = self._user_numbers(ses, acct, types, f["exclude"])
             total, unrated, exact = total + g, unrated + o, exact and x
         return total, unrated, exact
 
@@ -523,9 +575,12 @@ class App:
         """Progress within the filtered set, counted from the matches (exact): total / rated for the status choices
         'unrated' and 'all'; for a chosen rating (1-5, rejected) only the number of matching photos."""
         f = self.current_filters(ses)
+        hidden = flt.excluder(f["exclude"])
         total = rated = matching = 0
         for acct in self.selection(ses):
-            for ids in self.match_rows(acct, f).values():
+            for folder, ids in self.match_rows(acct, f).items():
+                if hidden and hidden(folder):
+                    continue
                 for r in ids.values():
                     total += 1
                     rated += r is not None
@@ -656,6 +711,7 @@ class App:
             return []                                   # no capture time: no window to apply
         room = self.similar_max - 1
         out, seen = [], {ref["id"]}
+        hidden = self._excluder(ses)
         for k, acct in enumerate([owner] + [a for a in self.selection(ses) if a["id"] != owner["id"]]):
             if len(out) >= room:
                 break
@@ -673,6 +729,8 @@ class App:
                     if abs((datetime.fromisoformat(date) - t0).total_seconds()) > self.similar_window * 60:
                         continue
                 except ValueError:
+                    continue
+                if hidden and hidden(folder):
                     continue
                 if folder not in folders:               # the folder listing has the rating, shape, name and size (and hides stack members)
                     try:

@@ -316,7 +316,10 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .check{display:flex;gap:10px;align-items:center;margin-top:var(--s3);cursor:pointer;min-height:36px}
 .check input{width:20px;height:20px;accent-color:var(--accent);margin:0}
 .pick{position:relative}
-.pick .chosen{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+.pick .chosen,#fExcludeList{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+#fExcludeList:empty{display:none}
+.addrow{display:flex;gap:var(--s2)}
+.addrow input{flex:1;min-width:0}
 .pick .chosen:empty{display:none}
 .pick .plist{display:none;position:absolute;left:0;right:0;top:100%;z-index:5;list-style:none;margin:4px 0 0;padding:4px;max-height:220px;overflow:auto;background:var(--surface-2);
   border:1px solid var(--border-strong);border-radius:var(--r-md);box-shadow:var(--shadow)}

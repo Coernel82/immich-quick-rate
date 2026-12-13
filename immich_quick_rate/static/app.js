@@ -894,7 +894,7 @@ let chipList = [];
 async function loadFilters() {
   const r = await api('/api/filters');
   S.filters = r.filters; S.defaults = r.defaults; S.caps = r.caps;
-  $('btnFilter').hidden = !r.caps.search;
+  $('btnFilter').hidden = false;          // the folder exclusions work without Immich's search too
   renderFilterState();
 }
 function chips(f) {
@@ -918,6 +918,7 @@ function chips(f) {
   if (S.users.length > 1 && S.users.some(u => !u.selected))        // the owners are the selected accounts (the same choice as the users menu)
     out.push({owner: true, label: t('chip_owner', {names: S.users.filter(u => u.selected).map(u => u.name).join(', ')}), reset: () => {}});
   if (f.name) add(t('chip_name', {s: f.name}), c => { c.name = ''; });
+  for (const p of f.exclude || []) out.push({exclude: true, label: t('chip_exclude', {s: p}), reset: c => { c.exclude = c.exclude.filter(x => x !== p); }});
   return out;
 }
 function renderFilterState() {
@@ -928,7 +929,7 @@ function renderFilterState() {
   $('chips').hidden = !chipList.length;
   $('chips').innerHTML = chipList.map((c, k) => '<span class="chip"><span>' + esc(c.label) + '</span><button type="button" class="x" data-k="' + k +
     '" title="' + esc(t('f_remove')) + '" aria-label="' + esc(t('f_remove')) + '">&times;</button></span>').join('') +
-    (chipList.length > 1 ? '<button type="button" class="chips-reset" id="chipsReset">' + esc(t('f_reset')) + '</button>' : '');
+    (chipList.filter(c => !c.exclude).length && chipList.length > 1 ? '<button type="button" class="chips-reset" id="chipsReset">' + esc(t('f_reset')) + '</button>' : '');
 }
 $('chips').addEventListener('click', e => {
   if (S.locked) return;
@@ -938,11 +939,24 @@ $('chips').addEventListener('click', e => {
   if (owner) for (const u of S.users) u.selected = true;
   (async () => {
     if (owner) await applySelection();
-    if (all) applyFilters(clone(S.defaults), owner);
+    if (all) applyFilters(keepExcludes(S.filters), owner);
     else if (owner) { renderFilterState(); }
     else { const c = clone(S.filters); chipList[+x.dataset.k].reset(c); applyFilters(c); }
   })();
 });
+// "reset" clears the filters but keeps the folder exclusions: they are standing rules, removed one by one with their x
+function keepExcludes(f) { const d = clone(S.defaults); d.exclude = (f && f.exclude) ? f.exclude.slice() : []; return d; }
+function drawExcludes() {
+  $('fExcludeList').innerHTML = (S.draft.exclude || []).map((p, k) => '<span class="chip"><span>' + esc(p) + '</span><button type="button" class="x" data-k="' + k +
+    '" title="' + esc(t('f_remove')) + '" aria-label="' + esc(t('f_remove')) + '">&times;</button></span>').join('');
+}
+function addExclude() {
+  const v = $('fExclude').value.trim();
+  if (!v) return;
+  const list = S.draft.exclude || (S.draft.exclude = []);
+  if (!list.some(x => x.toLowerCase() === v.toLowerCase())) list.push(v);
+  $('fExclude').value = ''; drawExcludes(); scheduleCount();
+}
 function busy(on) { $('busyText').textContent = on ? t('f_loading') : ''; $('busy').classList.toggle('show', on); }
 async function applyFilters(f, refresh) {
   for (let n = 0; S.locked && n < 600; n++) await sleep(100);
@@ -978,6 +992,7 @@ function fillPanel() {
   $('fDateFrom').value = D.date_from; $('fDateTo').value = D.date_to;
   $('fMake').value = D.make; $('fModel').value = D.model; $('fCountry').value = D.country; $('fCity').value = D.city;
   $('fName').value = D.name; $('fFavorite').checked = D.favorite;
+  $('fExclude').value = ''; drawExcludes();
   for (const k of ['people', 'albums', 'tags']) drawPicker(k);
   $('fsOwners').hidden = S.users.length < 2;
   $('fOwners').innerHTML = S.users.map(u => '<label class="check"><input type="checkbox" data-id="' + esc(u.id) + '"' + (u.selected ? ' checked' : '') +
@@ -998,9 +1013,10 @@ function drawPicker(kind) {
       (!list.length ? '<li class="hint">' + esc(t('f_pick_none')) + '</li>' : '');
 }
 async function openFilter() {
-  if (!S.caps.search || filterOpen()) return;
+  if (filterOpen()) return;
   S.draft = clone(S.filters);
-  $('fUnavailable').hidden = true;
+  $('fUnavailable').hidden = S.caps.search;                  // without Immich's search only the folder exclusions are offered
+  document.querySelectorAll('#filterBody .sec').forEach(s => { s.hidden = !S.caps.search && s.id !== 'secExclude'; });
   fillPanel();
   const D = S.draft, d0 = S.defaults, changed = keys => keys.some(k => JSON.stringify(D[k]) !== JSON.stringify(d0[k]));
   if (changed(['make', 'model', 'country', 'city'])) $('secCamera').open = true;          // show sections that hold an active criterion
@@ -1091,6 +1107,12 @@ function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open =
   $('fCity').addEventListener('input', () => { D().city = $('fCity').value; });
   $('fName').addEventListener('input', () => { D().name = $('fName').value.trim(); });
   $('fFavorite').addEventListener('change', () => { D().favorite = $('fFavorite').checked; });
+  $('fExcludeAdd').addEventListener('click', addExclude);
+  $('fExclude').addEventListener('keydown', e => { if (e.key === 'Enter') { addExclude(); e.preventDefault(); } });
+  $('fExcludeList').addEventListener('click', e => {
+    const x = e.target.closest('.x[data-k]');
+    if (x) { D().exclude.splice(+x.dataset.k, 1); drawExcludes(); scheduleCount(); }
+  });
   document.querySelectorAll('.pick').forEach(box => {
     const kind = box.dataset.kind;
     box.querySelector('.psearch').addEventListener('input', () => drawPicker(kind));
@@ -1110,6 +1132,7 @@ function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open =
     });
   });
   $('fApply').onclick = async () => {
+    addExclude();                                                // a typed rule counts even without a click on "Add"
     const boxes = [...$('fOwners').querySelectorAll('input')];
     let owners = false;
     if (boxes.length) {                                          // the owners (= selected accounts) are applied first, the other criteria then
@@ -1121,7 +1144,7 @@ function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open =
     }
     applyFilters(S.draft, owners || JSON.stringify(S.draft) === JSON.stringify(S.filters));
   };
-  $('fReset').onclick = () => { S.draft = clone(S.defaults); fillPanel(); fillList('dlModels', 'models', ''); fillList('dlCities', 'cities', ''); scheduleCount(); };
+  $('fReset').onclick = () => { S.draft = keepExcludes(S.draft); fillPanel(); fillList('dlModels', 'models', ''); fillList('dlCities', 'cities', ''); scheduleCount(); };
   $('fClose').onclick = closeFilter;
   $('btnFilter').onclick = openFilter;
   $('scrim').addEventListener('mousedown', closeFilter);
@@ -1248,7 +1271,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'l' || e.key === 'L') { seekVideo(10); e.preventDefault(); }
   else if (e.key === 'Backspace' || e.key === 'u' || e.key === 'U') { undo(); e.preventDefault(); }
   else if (e.key === 'o' || e.key === 'O' || e.key === '/') { openFinder(); e.preventDefault(); }
-  else if ((e.key === 'f' || e.key === 'F') && S.caps.search) { openFilter(); e.preventDefault(); }
+  else if (e.key === 'f' || e.key === 'F') { openFilter(); e.preventDefault(); }
   else if (e.key === 'c' || e.key === 'C') { cmpToggle(); e.preventDefault(); }
   else if (e.key === 'Escape' && S.cmp.on) { cmpToggle(false); e.preventDefault(); }       // reached only when no dialog / menu / panel is open (see above)
 });

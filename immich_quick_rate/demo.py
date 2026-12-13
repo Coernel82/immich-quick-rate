@@ -302,7 +302,8 @@ class DemoBackend:
     def count(self, acct, foreign_prefixes=(), types=("IMAGE",)):
         uid = self._uid(acct)
         with self.lock:
-            images = [a for a in self.assets.values() if a["type"] in types and a["ownerId"] == uid]
+            cut = tuple(x.rstrip("/") + "/" for x in foreign_prefixes)     # like Immich's originalPath LIKE 'prefix/%'
+            images = [a for a in self.assets.values() if a["type"] in types and a["ownerId"] == uid and not a["originalPath"].startswith(cut)]
             return len(images), sum(1 for a in images if a["exifInfo"].get("rating") is None)
 
     # --- Filters: the same search filter language as Immich 3.2+, evaluated here

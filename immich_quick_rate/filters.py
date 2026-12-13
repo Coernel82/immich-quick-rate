@@ -27,7 +27,10 @@ DEFAULTS = {
     "people": [], "albums": [], "tags": [],     # [{id, name, u: [user ids whose library knows it]}]
     "favorite": False,
     "name": "",                # file name contains ...
+    "exclude": [],             # folders to leave out: terms / wildcard patterns matched against the folder path (see excluded());
+                               # kept per Immich user on the server (they survive signing out), not only in the session
 }
+MAX_EXCLUDES = 50
 
 # Criteria that need a search in Immich (without any of them the folder view alone is enough)
 _SEARCH_KEYS = ("size_min", "size_max", "date_from", "date_to", "make", "model", "country", "city",
@@ -140,7 +143,42 @@ def normalize(d):
     if not isinstance(fav, bool):
         raise bad("favorite must be true or false")
     f["favorite"] = fav
+    f["exclude"] = _patterns(d.get("exclude"))
     return f
+
+
+def _patterns(raw):
+    """Exclusion patterns: texts of 1-200 characters, at most MAX_EXCLUDES, duplicates (ignoring case) dropped."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_EXCLUDES:
+        raise bad(f"exclude must be a list of at most {MAX_EXCLUDES} patterns")
+    out, seen = [], set()
+    for p in raw:
+        if not isinstance(p, str):
+            raise bad("exclude: patterns must be strings")
+        p = p.strip()
+        if len(p) > 200:
+            raise bad("exclude: a pattern is too long")
+        if not p.strip("*?/ ") or p.casefold() in seen:
+            continue                     # empty, nothing but wildcards (would hide everything) or a duplicate
+        seen.add(p.casefold())
+        out.append(p)
+    return out
+
+
+def _pattern_re(p):
+    """A pattern as a regular expression: * = any characters (also /), ? = one character, everything else literal; no case."""
+    return re.compile("".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in p), re.IGNORECASE | re.DOTALL)
+
+
+def excluder(patterns):
+    """Function path -> True if the folder is excluded: a pattern matches anywhere in the folder path (a term without
+    wildcards is a plain 'contains'; "*/WhatsApp/*" leaves out the subfolders of every WhatsApp folder). None if no patterns."""
+    if not patterns:
+        return None
+    rx = [_pattern_re(p) for p in patterns]
+    return lambda path: any(r.search(path) for r in rx)
 
 
 def is_default(f):

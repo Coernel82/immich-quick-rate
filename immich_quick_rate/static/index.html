@@ -167,6 +167,20 @@
   </div>
   <div id="filterBody">
     <p id="fUnavailable" class="note" hidden data-i18n="f_unavailable"></p>
+    <details class="sec" id="secExclude" open>
+      <summary><span data-i18n="f_sec_exclude"></span><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
+      <div class="secbody">
+        <fieldset id="fsExclude">
+          <legend data-i18n="f_exclude"></legend>
+          <div class="chosen" id="fExcludeList"></div>
+          <div class="addrow">
+            <input id="fExclude" autocomplete="off" maxlength="200" data-i18n-placeholder="f_exclude_placeholder">
+            <button type="button" class="btn" id="fExcludeAdd" data-i18n="f_exclude_add"></button>
+          </div>
+          <p class="note2" data-i18n="f_exclude_hint"></p>
+        </fieldset>
+      </div>
+    </details>
     <details class="sec" id="secBasic" open>
       <summary><span data-i18n="f_sec_basic"></span><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
       <div class="secbody">

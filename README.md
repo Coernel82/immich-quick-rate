@@ -170,6 +170,7 @@ without applying; **Apply** applies (and reloads the matches from Immich if noth
 | Tags | several (all of them) | Immich search (`tagIds`) |
 | Favorites | only favorites | Immich search (`isFavorite`) |
 | File name | contains ... (case-insensitive) | Immich search (`originalFileName` like) |
+| Exclude folders | any number of rules, added as chips and removed with their ×: a term (`Rebecca`) or a pattern with `*` (any characters) and `?` (one character), e.g. `*/WhatsApp/*`; matched case-insensitively anywhere in the folder path | done by the app (no Immich search needed, works on every Immich version); the rules are **saved per Immich user** (the one who signed in) in `excludes.json` in the data directory and survive signing out; "Reset all" keeps them |
 
 Everything is done by Immich's own search; nothing has to be filtered afterwards (the file size is a search criterion
 since Immich 3.2). How it works:
@@ -186,7 +187,7 @@ since Immich 3.2). How it works:
 - People, albums and tags belong to one Immich user: with several users selected the list shows all of them
   ("Anna (Alice)"), and each user's search uses only the entries from that user's own library (shared albums count for both).
 - Filters need **Immich 3.2 or newer** (the `filter` object of the search API) and API keys with the extra permissions below;
-  without them the Filter button is hidden and the app works as before.
+  without them the panel only offers the folder exclusions and the app works as before.
 - Videos can be rated and played in the app (see [Videos](#videos)); `Video 0:32` marks them.
 
 ## Compare mode
