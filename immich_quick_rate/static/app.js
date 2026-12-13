@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const CMP_KEY = 'immich_quick_rate_compare';
+const MAGNET_KEY = 'immich_quick_rate_magnet';
 const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
   i: 0,
@@ -23,6 +24,7 @@ const S = {
   draft: null,         // criteria being edited in the filter panel
   cmp: {               // compare mode: the current photo together with the photos that look like it (see "compare mode" below)
     on: remember(CMP_KEY) === true,
+    magnet: remember(MAGNET_KEY) === true,   // carousel: after sliding, the active tile glides back to the middle
     view: false,       // the group is on the stage right now (mode on and the current item is a photo)
     ref: null,         // id of the photo the shown group belongs to (= cur())
     items: [],         // the group: records {id, uid, name, date, rating, ar, path, display, ref?}, in time order
@@ -669,7 +671,7 @@ function cmpDraw() {
   const a = m.items[m.active];
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!a && a.rating === +k.dataset.r));
   cmpLayout();                                           // (also after switching between phone and desktop)
-  if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: 'nearest'});
+  if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: magnetOn() ? 'center' : 'nearest'});
 }
 // Desktop: as many columns as give the biggest pictures. A picture is limited by the width of its cell and by the height of its cell minus the
 // caption (times the average shape of the group); the best number of columns is tried out (phone and desktop alike).
@@ -688,7 +690,37 @@ function cmpLayout() {
   // zoom: the best fit is the middle stage; zoomed in, fewer columns / rows are on the screen and the rest is reached by sliding sideways
   const cols = Math.min(n, Math.max(1, Math.round(best.cols / z))), rows = Math.max(1, Math.min(Math.ceil(n / cols), Math.round(best.rows / z)));
   g.style.setProperty('--cmp-cols', cols); g.style.setProperty('--cmp-rows', rows); g.classList.toggle('slide', cols * rows < n);
+  magnetButton();
 }
+// Magnet (button above the grid): with the carousel, sliding shows the neighbours; on letting go the active tile glides back to the middle.
+// "Letting go" = the finger / mouse button is up and the scrolling (momentum, wheel, trackpad) has come to rest.
+const magnetOn = () => S.cmp.magnet && $('cmpGrid').classList.contains('slide');
+function magnetButton() {
+  const b = $('btnMagnet'), g = $('cmpGrid');
+  b.classList.toggle('on', S.cmp.magnet); b.setAttribute('aria-pressed', String(S.cmp.magnet));
+  b.disabled = !g.classList.contains('slide');                  // nothing to slide: everything fits on the screen
+  g.classList.toggle('magnet', S.cmp.magnet);
+}
+let magnetHold = false, magnetTimer = null;
+function magnetPull() {
+  const g = $('cmpGrid'), tile = g.children[S.cmp.active];
+  if (magnetHold || !S.cmp.view || !magnetOn() || !tile) return;
+  const gr = g.getBoundingClientRect(), tr = tile.getBoundingClientRect();
+  const dx = (tr.left + tr.width / 2) - (gr.left + gr.width / 2);
+  if (Math.abs(dx) > 2) g.scrollTo({left: g.scrollLeft + dx, behavior: 'smooth'});
+}
+function magnetLater() { clearTimeout(magnetTimer); magnetTimer = setTimeout(magnetPull, 180); }
+(() => {
+  const g = $('cmpGrid'), hold = () => { magnetHold = true; clearTimeout(magnetTimer); }, release = () => { if (magnetHold) { magnetHold = false; magnetLater(); } };
+  g.addEventListener('touchstart', hold, {passive: true});
+  g.addEventListener('touchend', release, {passive: true}); g.addEventListener('touchcancel', release, {passive: true});
+  g.addEventListener('mousedown', hold); addEventListener('mouseup', release);
+  g.addEventListener('scroll', () => { if (!magnetHold) magnetLater(); }, {passive: true});
+})();
+$('btnMagnet').onclick = () => {
+  const m = S.cmp; m.magnet = !m.magnet; remember(MAGNET_KEY, m.magnet);
+  magnetButton(); if (m.magnet) magnetPull();
+};
 new ResizeObserver(() => { if (S.cmp.view) cmpLayout(); }).observe($('cmpGrid'));
 $('cmpGrid').addEventListener('click', e => {
   const tile = e.target.closest('.tile');

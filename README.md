@@ -200,6 +200,10 @@ to work on that is not in the group (or the next folder), and its group appears.
 rating in place, `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
 capture time, the file name, the rating and, for a photo of another folder, the folder name.
 
+Zoomed in (`+`), the tiles no longer all fit and become a carousel you slide sideways. The magnet button above the grid (right) makes it
+spring back: slide left or right to look at the neighbours, let go, and the active tile glides back to the middle. The button is greyed
+out when everything fits on the screen; the browser remembers the choice.
+
 How "similar" is decided:
 
 - **Immich smart search (CLIP).** The app asks Immich for the photos most similar to the current one (`POST /search/smart` with the photo

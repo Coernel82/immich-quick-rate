@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Compare mode: magnet button above the grid. With the carousel (zoomed in), slide left or right to look at the neighbours; on letting go the active tile glides back to the middle. Greyed out when everything fits on the screen; remembered in the browser.
+
 ### Fixed
 - Compare mode: the start photo was marked with a dot in the accent colour, the same colour as the frame of the active tile, so it was unclear which tile a rating goes to. The start photo now carries a neutral "Start" label; only the accent frame marks the active tile.
 
