@@ -669,14 +669,15 @@ function cmpDraw() {
   const a = m.items[m.active];
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!a && a.rating === +k.dataset.r));
   cmpLayout();                                           // (also after switching between phone and desktop)
-  if (PHONE.matches && grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest'});
+  if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 // Desktop: as many columns as give the biggest pictures. A picture is limited by the width of its cell and by the height of its cell minus the
 // caption (times the average shape of the group); the best number of columns is tried out. Phone: two columns, scrolling.
 function cmpLayout() {
   const m = S.cmp, g = $('cmpGrid'), n = m.items.length;
   if (!m.view || !n) return;
-  if (PHONE.matches) { g.style.setProperty('--cmp-cols', n === 1 ? 1 : 2); g.style.removeProperty('--cmp-rows'); return; }
+  const z = zoomF();
+  if (PHONE.matches) { g.style.setProperty('--cmp-cols', Math.min(n, Math.max(1, Math.round(2 / z)))); g.style.removeProperty('--cmp-rows'); return; }
   const cs = getComputedStyle(g), gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0, W = g.clientWidth, H = g.clientHeight;
   const ar = m.items.reduce((a, x) => a + (arOf(x) || 4 / 3), 0) / n;
   let best = {size: -Infinity, cols: 1, rows: n};
@@ -685,7 +686,9 @@ function cmpLayout() {
     const size = Math.min((W - (cols - 1) * gx) / cols, ((H - (rows - 1) * gy) / rows - CMP_CAP) * ar);
     if (size > best.size + 0.5) best = {size, cols, rows};
   }
-  g.style.setProperty('--cmp-cols', best.cols); g.style.setProperty('--cmp-rows', best.rows);
+  // zoom: the best fit is the middle stage; zoomed in, fewer columns / rows are on the screen and the rest is reached by sliding sideways
+  const cols = Math.min(n, Math.max(1, Math.round(best.cols / z))), rows = Math.max(1, Math.min(Math.ceil(n / cols), Math.round(best.rows / z)));
+  g.style.setProperty('--cmp-cols', cols); g.style.setProperty('--cmp-rows', rows);
 }
 new ResizeObserver(() => { if (S.cmp.view) cmpLayout(); }).observe($('cmpGrid'));
 $('cmpGrid').addEventListener('click', e => {
@@ -700,7 +703,7 @@ function setZoom(i, save = true) {
   $('btnZoomOut').disabled = S.zoomIdx <= 0; $('btnZoomIn').disabled = S.zoomIdx >= ZOOMS.length - 1;
   $('stage').style.setProperty('--pn', phoneN());
   applyLayout(curAr());
-  if (S.folder && !S.cmp.view) sides();
+  if (S.cmp.view) cmpLayout(); else if (S.folder) sides();
 }
 $('btnZoomIn').onclick = () => setZoom(S.zoomIdx + 1);
 $('btnZoomOut').onclick = () => setZoom(S.zoomIdx - 1);
@@ -1251,7 +1254,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && S.cmp.on) { cmpToggle(false); e.preventDefault(); }       // reached only when no dialog / menu / panel is open (see above)
 });
 // Swipe on phones
-[$('frame'), $('cmpGrid')].forEach(r => {
+[$('frame')].forEach(r => {
   let x0 = null, y0 = 0;
   r.addEventListener('touchstart', e => { if (e.target.closest('#player')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});   // the player's own controls keep their gestures
   r.addEventListener('touchend', e => {
