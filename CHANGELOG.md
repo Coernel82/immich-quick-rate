@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-14
+
 ### Fixed
 - Compare mode with a rating filter (revision, e.g. only 5 stars): the group of similar photos also showed unrated photos and photos
   with other ratings. It now holds only photos whose rating matches the filter. Without a revision the group still shows the rated
@@ -136,7 +138,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...v1.4.0
