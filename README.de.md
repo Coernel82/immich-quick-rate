@@ -42,7 +42,7 @@ bei der Anmeldung und nennt fehlende beim Namen.
 `album.read`, `tag.read`
 <!-- permissions:end -->
 
-**Optional:** `asset.delete` für den Papierkorb-Knopf. Ohne dieses Recht arbeitet die App wie bisher, nur ohne Papierkorb. Ein Schlüssel
+**Optional:** `asset.delete` für den Papierkorb-Knopf. Ohne dieses Recht arbeitet die App wie bisher; der Papierkorb-Knopf ist dann ausgegraut und sagt (beim Darüberfahren oder per Tipp), welches Recht fehlt. Die Rechte eines Schlüssels liest die App beim Anmelden, nach einer Änderung in Immich also neu anmelden. Ein Schlüssel
 mit `all` behält es beim Verkleinern. Einem von einer älteren Version verkleinerten Schlüssel fehlt es: den Schlüssel in Immich
 bearbeiten und `asset.delete` anhaken.
 

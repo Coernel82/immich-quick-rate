@@ -153,7 +153,7 @@ The login page shows the same list; the app checks it at sign-in and names missi
 <!-- permissions:end -->
 
 **Optional:** `asset.delete` for the [trash button](#trash) (DELETE /assets with `force: false`, POST /trash/restore/assets). Without it
-the app works as before and shows no trash button. A key with `all` keeps it when the app reduces the key. A key reduced by an older
+the app works as before; the trash button is greyed out and says (on hover, or in a message when tapped) which right is missing. A key with `all` keeps it when the app reduces the key. A key reduced by an older
 version lacks it: edit the key in Immich and tick `asset.delete`.
 
 No download, upload or admin permission is needed, and the app never deletes for good (only to Immich's trash). The key can be revoked in
@@ -167,7 +167,9 @@ an auto-rating tool that treats every hand-set rating as a training label, rejec
 only duplicates. The trash button skips that step: the photo goes straight to Immich's trash, where such tools no longer see it.
 
 - The button sits left of the stars (red bin), keys `Del` or `X`. In compare mode it acts on the active tile, and the group stays on
-  the screen while it has tiles left to do.
+  the screen while it has tiles left to do or photos rated before that you may still want to change.
+- Without the right `asset.delete` the button is greyed out. Hover over it (or tap it, or press `Del` / `X`) to see why. The app reads
+  the rights of a key when you sign in, so after adding the right in Immich, sign in again.
 - `U` (undo) takes the photo out of the trash again and jumps to it, also after a reload.
 - Nothing is deleted for good: Immich empties its trash after its own delay (default 30 days, *Administration → Settings → Trash*).
 - The button appears only if a signed-in key has `asset.delete`; it is greyed out for photos of an account whose key lacks it.
@@ -221,7 +223,9 @@ Press `C` (or the button left of the filter button) to switch the mode on or off
 on, the stage shows the current photo together with the photos that are similar to it as a grid of large tiles. The tile with the
 accent outline is the active one (the "Start" label only marks the photo you came from): `1`-`5`, `0`, the star buttons and the clear button rate *it*, `←` `→` (or a swipe) and a click move
 the active tile. After a rating the next tile that is still to do becomes active; when all are rated the app moves on to the next photo
-to work on that is not in the group (or the next folder), and its group appears. `Space` skips the whole group, `U` undoes the last
+to work on that is not in the group (or the next folder), and its group appears. If the group also holds photos that were rated
+before (or the last photo to do went to the trash), it stays open on one of them, so you can still change that rating now; `Space` or
+the same rating again goes on. `Space` skips the whole group, `U` undoes the last
 rating in place, `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
 capture time, the file name, the rating and, for a photo of another folder, the folder name.
 

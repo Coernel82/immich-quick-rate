@@ -34,7 +34,8 @@ const S = {
     done: new Set(),   // ids rated in this view (the next tile is the next one that is not done)
     source: null, window: 0, gap: 0, fallback: null, loading: false, failed: false,
     cache: new Map(),  // ref id -> answer of /api/similar (at most CMP_CACHE), items shared with the view
-    gen: 0, sig: '', prefetching: null
+    gen: 0, sig: '', prefetching: null,
+    stay: false        // everything to do is done, the group stays open for corrections of photos rated before (see cmpStay)
   }
 };
 
@@ -517,10 +518,19 @@ async function undo() {
 // The trash button moves the current photo (in the compare mode: the active tile) to Immich's trash. It is not deleted for good: undo (U)
 // takes it out of the trash again, and Immich itself only empties the trash after its own delay. The photo leaves every list at once.
 const canTrash = x => !!x && (S.caps.trash || []).includes(x.uid);
+const trashAnywhere = () => (S.caps.trash || []).length > 0;
+// Why the trash is not available: no key of the session has the right at all (needs a new key / sign-in), or not this photo's owner's key
+const trashOffText = () => t(trashAnywhere() ? 'trash_no_right' : 'trash_need_right');
+// The button is always there. Without the right it is greyed out (aria-disabled, not disabled: a tap must still show the hint) and says why.
 function trashButton() {
   const b = $('btnTrash'), x = S.cmp.view ? cmpActive() : cur();
-  b.hidden = !(S.caps.trash || []).length;
-  b.disabled = !x || !canTrash(x);
+  const off = !trashAnywhere() || (!!x && !canTrash(x));
+  b.hidden = false;
+  b.disabled = !x;
+  b.classList.toggle('off', off);
+  b.setAttribute('aria-disabled', String(off));
+  const tip = off ? trashOffText() : t('trash_tip');
+  b.title = tip; b.setAttribute('aria-label', tip);
 }
 function forget(id) {                    // a photo went to the trash: take it out of the folder, its neighbours and the compare groups
   const f = S.folder, m = S.cmp;
@@ -541,7 +551,7 @@ async function trash() {
   if (S.locked || !S.folder) return;
   const inCmp = S.cmp.view, x = inCmp ? cmpActive() : cur();
   if (!x) return;
-  if (!canTrash(x)) { toast(t('trash_no_right'), true, 3500); return; }
+  if (!canTrash(x)) { toast(trashOffText(), true, 5000); return; }
   const path = inCmp ? x.path : S.folder.path;
   stopVideo();
   S.locked = true;
@@ -563,9 +573,16 @@ async function trash() {
 function cmpAfterTrash(from, wasRef) {
   const m = S.cmp, st = S.filters ? S.filters.status : 'unrated', n = m.items.length;
   let next = -1;
+  m.stay = false;
   for (let d = 0; d < n; d++) {
     const k = (Math.max(0, from) + d) % n, y = m.items[k];
     if (!m.done.has(y.id) && statusOk(st, y.rating)) { next = k; break; }
+  }
+  if (next < 0 && n) {                   // nothing left to do: a photo rated before stays open for a correction (see cmpStay)
+    for (let d = 0; d < n; d++) {
+      const k = (Math.max(0, from) + d) % n;
+      if (!m.done.has(m.items[k].id)) { next = k; m.stay = true; break; }
+    }
   }
   if (next < 0) { cmpLeave(true); return; }
   m.active = next;
@@ -652,6 +669,7 @@ function cmpRate(n) {
   if (!x || S.locked) return;
   const old = x.rating;
   if (old === n) { if (n != null) cmpLeave(true); return; }       // the same rating again: on to the next photo, like in the normal view
+  m.stay = false;
   cmpSetRating(x.id, n, old);
   S.undo.push({id: x.id, uid: x.uid, path: x.path, old, new: n});
   if (S.undo.length > 200) S.undo.shift();
@@ -664,13 +682,23 @@ function cmpRate(n) {
     const k = (m.active + d) % m.items.length, y = m.items[k];
     if (!m.done.has(y.id) && statusOk(st, y.rating)) { m.active = k; cmpDraw(); return; }
   }
-  cmpLeave(true);
+  if (!cmpStay(m.active)) cmpLeave(true);
+}
+// Nothing is left to do in the group, but it may hold photos that were rated before (context). Staying on one of them lets you correct it
+// now: with the last photo rated, the best of the group is often only clear then. Skip (Space), or the same rating again, goes on.
+function cmpStay(from) {
+  const m = S.cmp, n = m.items.length;
+  for (let d = 1; d <= n; d++) {
+    const k = (Math.max(0, from) + d) % n;
+    if (!m.done.has(m.items[k].id)) { m.active = k; m.stay = true; cmpDraw(); return true; }
+  }
+  return false;
 }
 function cmpUndo(u) {
   const m = S.cmp, k = m.items.findIndex(x => x.id === u.id), now = m.items[k].rating;
   cmpSetRating(u.id, u.old, now);
   enqueue({id: u.id, uid: u.uid, path: u.path, rating: u.old, old: u.new});
-  m.done.delete(u.id); m.active = k; cmpDraw();
+  m.done.delete(u.id); m.active = k; m.stay = false; cmpDraw();
   toast(t('undone', {what: ratingText(u.old)}));
 }
 // The photo to work on after this group: the next one in the folder that is not part of it (else the next folder)
@@ -723,7 +751,7 @@ async function fetchSimilar(c, path) {   // the answer is cached whatever happen
 }
 function cmpOpen(c) {
   const m = S.cmp, ref = c.id, f = S.folder;
-  m.ref = ref; m.done = new Set(); m.active = 0; m.failed = false;
+  m.ref = ref; m.done = new Set(); m.active = 0; m.failed = false; m.stay = false;
   if (m.skip && m.skip.seen.has(f.path)) { m.skip = null; toast(t('cmp_skip_end'), false, 5000); }       // came round to a folder already passed: nothing similar anywhere
   const hit = m.cache.get(ref);
   if (hit) { cmpShow(hit); return; }
@@ -770,7 +798,8 @@ function cmpHeadHtml() {
   const m = S.cmp, n = m.items.length;
   if (m.loading) return esc(t('cmp_loading'));
   let text = n < 2 ? t('cmp_none') : m.source === 'series' ? t('cmp_series', {n, s: m.gap}) : t('cmp_clip', {n, min: m.window});
-  return '<span>' + esc(text) + '</span>' + (m.fallback === 'clip_unavailable' && !m.loading ? '<span class="hint">' + esc(t('cmp_fallback')) + '</span>' : '');
+  return '<span>' + esc(text) + '</span>' + (m.fallback === 'clip_unavailable' && !m.loading ? '<span class="hint">' + esc(t('cmp_fallback')) + '</span>' : '') +
+    (m.stay ? '<span class="hint">' + esc(t('cmp_stay')) + '</span>' : '');
 }
 function cmpCaption(x) {
   const m = S.cmp, other = x.path !== S.folder.path;

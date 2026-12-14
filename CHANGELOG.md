@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The trash button is always shown. Without the right `asset.delete` in the API key it is greyed out and says why: on hover, in a
+  message when tapped (tablets and phones have no hover) and when `Del` / `X` is pressed. Before, it was hidden without a word.
+
+### Fixed
+- Compare mode: after the last photo to do in a group was rated or sent to the trash, the app left the group at once, so a photo of the
+  group that was rated before (typical for a pair: one new photo and one already rated) could not be changed any more. The group now
+  stays open on such a photo, with a hint; `Space` / Skip or the same rating again goes on to the next group.
+
 ## [1.6.3] - 2026-12-14
 
 ### Added

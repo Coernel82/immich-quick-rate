@@ -234,7 +234,8 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .syms dt.pink{color:var(--fav)}
 .meta .name.fav::after{content:" ♥";color:var(--fav)}
 .tcap .hf{color:var(--fav);margin-left:4px}
-.ib.sq.trash:disabled{opacity:.4;cursor:not-allowed;background:transparent}
+.ib.sq.trash:disabled,.ib.sq.trash.off{opacity:.4;cursor:not-allowed;background:transparent}
+.ib.sq.trash.off:hover{background:transparent;border-color:var(--border)}
 
 /* ---- toast */
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,6px);background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);
