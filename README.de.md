@@ -85,6 +85,12 @@ Kachel mit dem Akzentrahmen (nur sie ist aktiv; das Schild „Start“ markiert 
 Gruppe ist (oder zum nächsten Ordner). `←` `→` oder Wischen und Anklicken wechseln die Kachel, die Leertaste überspringt die ganze Gruppe,
 `U` macht die letzte Bewertung an Ort und Stelle rückgängig, `Esc` beendet den Modus. Videos erscheinen immer in der normalen Ansicht.
 
+Jede Kachel zeigt auch die Qualität des Fotos: die **Auflösung in Megapixeln** und die **Dateigröße**; der größere Wert der Gruppe steht
+fett (verglichen wird, wie es angezeigt wird, gleiche Zahlen sind also nie eine fett und eine nicht). Keine der beiden Zahlen misst die
+Schärfe. Die Auflösung verrät Ausschnitte und verkleinerte Kopien (eine WhatsApp-Kopie neben dem Original). Bei gleicher Kamera und
+Auflösung, etwa in einer Serie, bleibt nur die Dateigröße: eine größere Datei hat meist mehr Details behalten, aber ein verrauschtes Bild
+ist auch größer, also als Hinweis nehmen und das Foto ansehen. Beim Darüberfahren erklärt ein Tooltip die Zahl.
+
 Hineingezoomt (`+`) passen nicht mehr alle Kacheln auf den Bildschirm, sie werden zum Karussell, das man seitwärts wischt. Der Magnetknopf
 über dem Raster (rechts) lässt es zurückfedern: nach links oder rechts wischen, um die Nachbarn anzusehen, loslassen, und die aktive Kachel
 gleitet zurück in die Mitte. Passt alles auf den Bildschirm, ist der Knopf ausgegraut; die Wahl merkt sich der Browser.

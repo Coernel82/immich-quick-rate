@@ -231,6 +231,12 @@ the trash. `Space` skips the whole group, `U` undoes the last rating (in place w
 to the photo), `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
 capture time, the file name, the rating and, for a photo of another folder, the folder name.
 
+Each tile also shows the quality of the photo: its **resolution in megapixels** and its **file size**; the larger value of the group is
+in bold (compared as shown, so equal numbers are never one bold and one not). Neither number measures sharpness. The resolution tells
+you about cropped or scaled-down copies (a WhatsApp copy next to the original); within one camera and resolution, as in a burst, the
+file size is the only difference: a larger file usually kept more detail, but a noisy shot is larger, too, so use it as a hint and
+look at the photo. Hover over a number for this explanation.
+
 Zoomed in (`+`), the tiles no longer all fit and become a carousel you slide sideways. The magnet button above the grid (right) makes it
 spring back: slide left or right to look at the neighbours, let go, and the active tile glides back to the middle. The button is greyed
 out when everything fits on the screen; the browser remembers the choice.

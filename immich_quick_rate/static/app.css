@@ -198,7 +198,9 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .tcap .st{color:var(--star-ink);letter-spacing:1px}
 .tcap .st .off{color:var(--star-off)}
 .tcap .unr{color:var(--muted)}
-.tcap .from{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs)}
+.tcap .from{flex:0 4 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs)}
+.tcap .q{flex:0 1 auto;min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.tcap .q .best{color:var(--text);font-weight:600}
 
 /* ---- info bar below the photo */
 .info{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:0 var(--s1);min-height:44px}

@@ -2,7 +2,7 @@
 import unittest
 from urllib.parse import quote
 
-from immich_quick_rate.core import aspect_ratio
+from immich_quick_rate.core import aspect_ratio, pixel_count
 from tests.helpers import RunningApp
 
 
@@ -30,6 +30,18 @@ class AspectRatioTests(unittest.TestCase):
         self.assertEqual(aspect_ratio({"width": 1, "height": 3}, {}), 0.3333)
 
 
+class PixelCountTests(unittest.TestCase):
+    def test_own_size_wins_else_exif_size(self):
+        self.assertEqual(pixel_count({"width": 4000, "height": 3000}, {"exifImageWidth": 10, "exifImageHeight": 10}), 12_000_000)
+        self.assertEqual(pixel_count({}, {"exifImageWidth": 6000, "exifImageHeight": 4000, "orientation": 6}), 24_000_000)
+        self.assertEqual(pixel_count({"width": None, "height": 5}, {"exifImageWidth": 6, "exifImageHeight": 3}), 18)
+
+    def test_unknown_or_unusable_size_gives_none(self):
+        for asset, exif in (({}, {}), ({"width": 0, "height": 100}, {}), ({"width": "3000", "height": "4000"}, {}),
+                            ({"width": True, "height": True}, {}), ({}, {"exifImageWidth": 4000})):
+            self.assertIsNone(pixel_count(asset, exif), (asset, exif))
+
+
 class DemoAspectTests(unittest.TestCase):
     def test_images_carry_ar_and_portrait_demo_photos_are_portrait(self):
         app = RunningApp()
@@ -47,6 +59,7 @@ class DemoAspectTests(unittest.TestCase):
             else:
                 self.assertEqual(i["ar"], 0.6667 if n % 4 == 0 else 1.5, n)      # both ways of saying "portrait" (own size / EXIF + orientation)
         self.assertTrue(any(i["ar"] < 1 for i in images))
+        self.assertTrue(all(i["px"] == (1920 * 1080 if i.get("video") else 960_000) for i in images))     # the compare tiles show it
 
 
 if __name__ == "__main__":

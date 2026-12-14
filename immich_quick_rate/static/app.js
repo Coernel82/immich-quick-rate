@@ -101,6 +101,20 @@ function fmtSize(b) {
   if (b >= 1024 ** 2) return (b / 1024 ** 2).toLocaleString(LANG, {maximumFractionDigits: 1}) + ' MB';
   return Math.max(1, Math.round(b / 1024)).toLocaleString(LANG) + ' KB';
 }
+// Quality of a photo for the compare tiles: resolution (megapixels) and file size. The larger value of the group is highlighted, compared
+// as shown (rounded), so two equal-looking numbers are never one bold and one not.
+const mpUnits = px => px >= 1e7 ? Math.round(px / 1e6) : Math.round(px / 1e5) / 10;
+const fmtMp = px => mpUnits(px).toLocaleString(LANG, {maximumFractionDigits: 1}) + ' MP';
+const sizeUnits = b => Math.round(b / 104857.6);                    // steps of 0.1 MB
+function qualityHtml(x, items) {
+  const best = (key, units) => {
+    const v = items.filter(y => y[key] > 0).map(y => units(y[key]));
+    return v.length > 1 && new Set(v).size > 1 && units(x[key]) === Math.max(...v);
+  };
+  const part = (key, units, text, tip) => x[key] > 0 ? '<span class="' + (best(key, units) ? 'best' : '') + '" title="' + esc(tip) + '">' + esc(text) + '</span>' : '';
+  const mp = part('px', mpUnits, fmtMp(x.px), t('cmp_q_mp')), size = part('size', sizeUnits, fmtSize(x.size), t('cmp_q_size'));
+  return mp || size ? '<span class="q">' + mp + (mp && size ? ' · ' : '') + size + '</span>' : '';
+}
 function fmtDur(s) {
   if (s == null) return '';
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), q = String(s % 60).padStart(2, '0');
@@ -793,7 +807,7 @@ function cmpCaption(x) {
   return '<span class="l1"><span class="tm">' + esc((x.date || '').slice(11, 19)) + '</span><span class="nm">' + esc(x.name) + '</span></span>' +
     '<span class="l2">' + (x.rating == null ? '<span class="unr">' + esc(t('unrated')) + '</span>' : '<span class="st">' + starsHtml(x.rating) + '</span>') +
     (x.fav ? '<span class="hf">♥</span>' : '') +
-    (other ? '<span class="from">' + esc(lastPart(x.display)) + '</span>' : '') + '</span>';
+    (other ? '<span class="from">' + esc(lastPart(x.display)) + '</span>' : '') + qualityHtml(x, m.items) + '</span>';
 }
 function cmpDraw() {
   const m = S.cmp, grid = $('cmpGrid'), f = S.folder;

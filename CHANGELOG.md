@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-14
+
+### Added
+- Compare mode: every tile shows the quality of the photo, its resolution in megapixels and its file size, and the larger value of
+  the group is in bold. The resolution exposes cropped and scaled-down copies, the file size separates shots of one camera
+  (a burst). The folder listing now carries the pixel count (`px`) of each photo; it is taken from Immich's width and height, else
+  from the EXIF size.
+
 ## [1.7.1] - 2026-12-14
 
 ### Changed
@@ -200,7 +208,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...v1.7.0
 [1.6.5]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...v1.6.5

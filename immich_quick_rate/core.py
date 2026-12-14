@@ -101,6 +101,14 @@ def aspect_ratio(asset, exif):
     return round(w / h, 4)
 
 
+def pixel_count(asset, exif):
+    """Number of pixels of an asset (width * height, Immich's own size first, else the EXIF size), or None if unknown."""
+    w, h = _dim(asset.get("width")), _dim(asset.get("height"))
+    if not (w and h):
+        w, h = _dim(exif.get("exifImageWidth")), _dim(exif.get("exifImageHeight"))
+    return int(w * h) if w and h else None
+
+
 class App:
     def __init__(self, backend, data_dir, demo=False, strip_prefixes=(), similar_window=15, similar_max=8, series_gap=10):
         self.b = backend
@@ -295,6 +303,9 @@ class App:
             ar = aspect_ratio(a, exif)
             if ar:
                 x["ar"] = ar          # shape of the displayed photo: the desktop sizes the photo column with it
+            px = pixel_count(a, exif)
+            if px:
+                x["px"] = px          # resolution: the compare mode shows it (megapixels) next to the file size
             if a["type"] == "VIDEO":
                 x["video"] = True
                 x["dur"] = flt.duration_seconds(a.get("duration"))
