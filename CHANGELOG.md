@@ -5,6 +5,59 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-14
+
+### Fixed
+- The release `v1.9.0` was published before the changes of 1.6.5 to 1.9.0 were merged into `main`, so its tag holds the code of 1.6.4
+  and installs as 1.6.4. This release holds the intended code (the same as described for 1.9.0); use it instead of `v1.9.0`.
+
+## [1.9.0] - 2026-12-14
+
+### Added
+- Trash view as a special filter: in the filter panel, tick **Trash** to see the photos you moved to Immich's trash with Quick Rate, the
+  newest first. **Restore** (button or `R`) takes a photo out of the trash again; it leaves the screen at once and Immich is told in the
+  background queue, like the trash button. The other filters rest while the view is on; rating, heart, trash, compare mode and undo are off.
+- The list is read from the protocol (`ratings.csv`): it needs no Immich search (which has no list of the trash that works across versions)
+  and shows exactly the photos this app threw away, not what was deleted in Immich itself. A photo Immich no longer knows (its trash was
+  emptied) is taken off the list when restoring it is tried (new protocol row `gone`, no rating of the day).
+
+## [1.8.0] - 2026-12-14
+
+### Added
+- Compare mode: every tile shows the quality of the photo, its resolution in megapixels and its file size, and the larger value of
+  the group is in bold. The resolution exposes cropped and scaled-down copies, the file size separates shots of one camera
+  (a burst). The folder listing now carries the pixel count (`px`) of each photo; it is taken from Immich's width and height, else
+  from the EXIF size.
+
+## [1.7.1] - 2026-12-14
+
+### Changed
+- Compare mode: as soon as everything to do in a group is rated (or the last photo to do went to the trash), the next group comes up
+  by itself, as before 1.6.4. The stop on a photo rated before, with the hint "Everything here is rated", is gone. To correct such a
+  photo, press `U`: it brings the group back with that photo open.
+
+## [1.7.0] - 2026-12-14
+
+### Changed
+- The trash button no longer waits for Immich: the photo leaves the screen at once and you go on with the next one, also on a slow
+  connection. The call to Immich runs in the background queue, in order with ratings. Before, the whole screen was locked until Immich answered.
+- The heart goes through the same queue (it was sent on its own, without protection against closing the page and not in order with trash).
+- Undo of a trash that Immich has not been told about yet takes the order back from the queue; no round trip to Immich is needed.
+
+### Added
+- Status icon in the header (turning arrows, with the number of open changes) while something is not saved yet. It appears after half a
+  second, so a quick connection shows nothing. It turns red if saving failed. The browser already warned before closing or reloading
+  with unsaved changes; now it is visible why, and it covers the trash and the heart too.
+- The help explains the icon.
+
+### Fixed
+- Reloading a folder (or loading a compare group) while a trash order was still waiting in the queue could show the photo again.
+
+## [1.6.5] - 2026-12-14
+
+### Added
+- The sign-in page shows the installed version as well, in small print below the language links.
+
 ## [1.6.4] - 2026-12-14
 
 ### Changed
@@ -171,7 +224,13 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...v1.9.1
+[1.9.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...v1.9.0
+[1.8.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...v1.8.0
+[1.7.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...v1.7.0
+[1.6.5]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...v1.6.5
 [1.6.4]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.3...v1.6.4
 [1.6.3]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.2...v1.6.3
 [1.6.2]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.1...v1.6.2

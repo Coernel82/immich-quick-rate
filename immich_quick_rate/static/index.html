@@ -35,6 +35,8 @@
   <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M5.5 3.5h4.5v8.5a2 2 0 0 0 4 0V3.5h4.5v8.5a6.5 6.5 0 0 1-13 0zM5.5 8h4.5M14 8h4.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
   <symbol id="i-search"viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
@@ -49,6 +51,7 @@
     <span class="nums" id="progNums"></span>
   </div>
   <div class="tools">
+    <span id="sync" role="status" hidden><svg class="ico"><use href="#i-sync"/></svg><span id="syncN"></span></span>
     <span class="users">
       <button type="button" class="ib wide" id="btnUsers" aria-haspopup="true" aria-expanded="false" aria-controls="usersMenu" data-i18n-title="users_title">
         <svg class="ico"><use href="#i-users"/></svg><span class="lbl" id="usersLbl"></span>
@@ -114,6 +117,7 @@
 </main>
 <nav id="stars">
   <button type="button" class="ib sq trash" id="btnTrash" hidden data-i18n-title="trash_tip" data-i18n-aria="trash_tip"><svg class="ico"><use href="#i-trash"/></svg></button>
+  <button type="button" class="restore" id="btnRestore" hidden data-i18n-title="restore_tip"><svg class="ico"><use href="#i-restore"/></svg><span data-i18n="restore"></span></button>
   <button type="button" class="star" data-r="1"><b>1</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="2"><b>2</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="3"><b>3</b><svg class="ico"><use href="#i-star"/></svg></button>
@@ -141,7 +145,9 @@
     <h3 class="hsec" data-i18n="h_symbols"></h3>
     <dl class="keys syms">
       <dt class="red"><svg class="ico"><use href="#i-trash"/></svg></dt><dd data-i18n="h_trash"></dd>
+      <dt><svg class="ico"><use href="#i-restore"/></svg></dt><dd data-i18n="h_restore"></dd>
       <dt class="pink"><svg class="ico"><use href="#i-heart"/></svg></dt><dd data-i18n="h_fav"></dd>
+      <dt><svg class="ico"><use href="#i-sync"/></svg></dt><dd data-i18n="h_sync"></dd>
       <dt><svg class="ico"><use href="#i-skip"/></svg></dt><dd data-i18n="h_skip"></dd>
       <dt><svg class="ico"><use href="#i-undo"/></svg></dt><dd data-i18n="h_undo"></dd>
       <dt><svg class="ico"><use href="#i-clear"/></svg></dt><dd data-i18n="h_clear"></dd>
@@ -159,6 +165,7 @@
       <dt><kbd>0</kbd></dt><dd data-i18n="k_remove"></dd>
       <dt><kbd>Del</kbd> <kbd>X</kbd></dt><dd data-i18n="k_trash"></dd>
       <dt><kbd>H</kbd></dt><dd data-i18n="k_fav"></dd>
+      <dt><kbd>R</kbd></dt><dd data-i18n="k_restore"></dd>
       <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd data-i18n="k_browse"></dd>
       <dt><kbd>Space</kbd></dt><dd data-i18n="k_skip"></dd>
       <dt><kbd>K</kbd></dt><dd data-i18n="k_video"></dd>
@@ -200,6 +207,11 @@
   </div>
   <div id="filterBody">
     <p id="fUnavailable" class="note" hidden data-i18n="f_unavailable"></p>
+    <fieldset id="fsTrash">
+      <legend data-i18n="f_trash"></legend>
+      <label class="check"><input type="checkbox" id="fTrash"><span data-i18n="f_trash_check"></span></label>
+      <p class="note2" data-i18n="f_trash_hint"></p>
+    </fieldset>
     <details class="sec" id="secExclude" open>
       <summary><span data-i18n="f_sec_exclude"></span><svg class="ico chev"><use href="#i-chevron"/></svg></summary>
       <div class="secbody">

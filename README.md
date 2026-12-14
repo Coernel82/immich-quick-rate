@@ -63,8 +63,10 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - **Everybody signs in with their own Immich API key** (the login page explains how to create it); nobody can see or rate more
   than their key allows. Several accounts can be added to one session (for example you and your partner): the selector decides
   whose photos you see; a folder containing photos of both shows them mixed by capture time.
-- Saving happens in the background in order; if Immich is unreachable a banner offers "Try again" and unsaved ratings
-  survive a reload.
+- Saving happens in the background in order (ratings, hearts and the trash): the screen never waits for Immich, you rate or trash the
+  next photo at once. While something is still on its way, turning arrows appear in the header (after half a second, so a quick
+  connection shows nothing; the number is the open changes) and the browser warns before you close or reload the page: wait until the
+  icon is gone. If Immich is unreachable, a red bar offers "Try again" or "Discard" and unsaved changes survive a reload.
 - Protocol of every rating in `ratings.csv`.
 - Sessions on the server (the key never reaches the browser), English and German interface.
 
@@ -170,9 +172,28 @@ only duplicates. The trash button skips that step: the photo goes straight to Im
   the screen while it has tiles left to do or photos rated before that you may still want to change.
 - Without the right `asset.delete` the button is greyed out. Hover over it (or tap it, or press `Del` / `X`) to see why. The app reads
   the rights of a key when you sign in, so after adding the right in Immich, sign in again.
-- `U` (undo) takes the photo out of the trash again and jumps to it, also after a reload.
+- The photo leaves the screen at once, Immich is told in the background (see above). `U` (undo) takes it out of the trash again and
+  jumps to it, also after a reload; if Immich has not been told yet, the order is simply taken back.
 - Nothing is deleted for good: Immich empties its trash after its own delay (default 30 days, *Administration → Settings → Trash*).
 - The button appears only if a signed-in key has `asset.delete`; it is greyed out for photos of an account whose key lacks it.
+
+### Trash view
+
+Remembering what you threw away ten actions ago does not need `U`: open the filter (`F`), tick **Trash** at the top and apply. The app
+then shows the photos you moved to Immich's trash with Quick Rate, the newest first, and opens at the photo that went there last.
+
+- **Restore** (the wide button, or `R`) takes the photo out of the trash again, back into its folder, where it is unrated or rated as
+  before. Like the trash button it leaves the screen at once and Immich is told in the background. Restoring needs `asset.delete`, too.
+- The other filters rest while the trash view is on (they are dimmed in the panel and keep their values); rating, heart, trash,
+  compare mode and undo are off. `Space` / Skip and the arrow keys browse, `O` lists the folders that have photos in the trash. Switch
+  the view off with the chip's ×, in the filter, or with the button in the notice when the trash is empty.
+- The list is **read from the protocol** (`ratings.csv`), not asked from Immich: Immich has no list of its trash that works across
+  versions. So the view shows exactly the photos *this app* moved to the trash, per signed-in account, and nothing you deleted in Immich
+  itself. A photo that was restored or rated afterwards (also in Immich's own web app, when it comes back and you rate it here) leaves
+  the list.
+- If Immich has emptied its trash meanwhile (default after 30 days), the photo is gone for good: restoring it says so and takes it off the
+  list. Until then its picture may be missing in the view.
+- It is the protocol, so it only knows photos trashed since the trash button exists (version 1.5.0); there is nothing older to list.
 
 **Stars from** (menu, remembered in the browser) hides the rating buttons below the chosen number, so a slip cannot rate a photo with a
 value that only meant "delete": from 2 hides 1 star, from 3 hides 1 and 2 stars, from 1 shows all five. Their keys are ignored with a hint.
@@ -196,6 +217,7 @@ without applying; **Apply** applies (and reloads the matches from Immich if noth
 | Albums | several (in any of them) | Immich search (`albumIds`) |
 | Tags | several (all of them) | Immich search (`tagIds`) |
 | Favorites | only favorites | Immich search (`isFavorite`) |
+| Trash | show the trash view instead of the photos to rate (see [Trash view](#trash-view)); the other criteria rest | the app's protocol, no Immich search |
 | File name | contains ... (case-insensitive) | Immich search (`originalFileName` like) |
 | Exclude folders | any number of rules, added as chips and removed with their ×: a term (`Rebecca`) or a pattern with `*` (any characters) and `?` (one character), e.g. `*/WhatsApp/*`; matched case-insensitively anywhere in the folder path | done by the app (no Immich search needed, works on every Immich version); the rules are **saved per Immich user** (the one who signed in) in `excludes.json` in the data directory and survive signing out; "Reset all" keeps them |
 
@@ -223,11 +245,16 @@ Press `C` (or the button left of the filter button) to switch the mode on or off
 on, the stage shows the current photo together with the photos that are similar to it as a grid of large tiles. The tile with the
 accent outline is the active one (the "Start" label only marks the photo you came from): `1`-`5`, `0`, the star buttons and the clear button rate *it*, `←` `→` (or a swipe) and a click move
 the active tile. After a rating the next tile that is still to do becomes active; when all are rated the app moves on to the next photo
-to work on that is not in the group (or the next folder), and its group appears. If the group also holds photos that were rated
-before (or the last photo to do went to the trash), it stays open on one of them, so you can still change that rating now; `Space` or
-the same rating again goes on. `Space` skips the whole group, `U` undoes the last
-rating in place, `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
+to work on that is not in the group (or the next folder), and its group appears; the same happens when the last photo to do went to
+the trash. `Space` skips the whole group, `U` undoes the last rating (in place while the group is on the screen, otherwise it jumps back
+to the photo), `Esc` leaves the mode. A video is always shown the normal way (the mode stays on). The tile captions show the
 capture time, the file name, the rating and, for a photo of another folder, the folder name.
+
+Each tile also shows the quality of the photo: its **resolution in megapixels** and its **file size**; the larger value of the group is
+in bold (compared as shown, so equal numbers are never one bold and one not). Neither number measures sharpness. The resolution tells
+you about cropped or scaled-down copies (a WhatsApp copy next to the original); within one camera and resolution, as in a burst, the
+file size is the only difference: a larger file usually kept more detail, but a noisy shot is larger, too, so use it as a hint and
+look at the photo. Hover over a number for this explanation.
 
 Zoomed in (`+`), the tiles no longer all fit and become a carousel you slide sideways. The magnet button above the grid (right) makes it
 spring back: slide left or right to look at the neighbours, let go, and the active tile glides back to the middle. The button is greyed
@@ -254,6 +281,7 @@ Ratings are saved like in the normal view, with the photo's own owner key and fo
 | `0` | remove the rating (stay on the photo) |
 | `H` | favorite on / off (Immich's heart) |
 | `Del` or `X` | move the photo to Immich's trash (needs `asset.delete`; `U` takes it back out) |
+| `R` | trash view: restore the photo (needs `asset.delete`) |
 | `←` `→`, swipe | browse without rating |
 | `Space` | skip: next unrated photo without rating (like the Skip button; not while typing in a field or with a panel / dialog open) |
 | `K` | play / pause the video |

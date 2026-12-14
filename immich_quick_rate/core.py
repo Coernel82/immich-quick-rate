@@ -32,6 +32,7 @@ SIMILAR_TTL = 600          # seconds a ranked smart search answer is trusted
 CLIP_OFF_TTL = 600         # after a failed smart search the bursts fallback is used for this long (no new failing request per photo)
 MAX_SIMILAR_CACHE = 300    # cached smart search answers
 CONTEXT_SIDE = 3           # default number of neighbours per side beyond the ends of a folder (phones show 3; the desktop asks for as many as fit: ?n=)
+TRASH_MAX = 2000            # photos the trash view lists at most (the newest ones)
 CONTEXT_MAX = 40           # upper limit of that number (one request can never ask for more)
 CONTEXT_FOLDERS = 8        # folders visited per side to find them; grows with n up to CONTEXT_MAX (an uncached folder costs one Immich request per account)
 
@@ -99,6 +100,14 @@ def aspect_ratio(asset, exif):
         except ValueError:
             pass
     return round(w / h, 4)
+
+
+def pixel_count(asset, exif):
+    """Number of pixels of an asset (width * height, Immich's own size first, else the EXIF size), or None if unknown."""
+    w, h = _dim(asset.get("width")), _dim(asset.get("height"))
+    if not (w and h):
+        w, h = _dim(exif.get("exifImageWidth")), _dim(exif.get("exifImageHeight"))
+    return int(w * h) if w and h else None
 
 
 class App:
@@ -295,6 +304,9 @@ class App:
             ar = aspect_ratio(a, exif)
             if ar:
                 x["ar"] = ar          # shape of the displayed photo: the desktop sizes the photo column with it
+            px = pixel_count(a, exif)
+            if px:
+                x["px"] = px          # resolution: the compare mode shows it (megapixels) next to the file size
             if a["type"] == "VIDEO":
                 x["video"] = True
                 x["dur"] = flt.duration_seconds(a.get("duration"))
@@ -321,6 +333,9 @@ class App:
         return out
 
     def api_folders(self, ses):
+        if self.current_filters(ses)["trash"]:
+            counts = self._trash_folders(ses)
+            return {"folders": [{"path": p, "display": self.display(p), "n": counts[p]} for p in sorted(counts, key=lambda p: (p.casefold(), p))]}
         if self.search_active(ses):
             counts = self.target_folders(ses)
             lst = sorted(counts, key=lambda p: (p.casefold(), p))
@@ -343,6 +358,8 @@ class App:
         n = max(1, min(CONTEXT_MAX, n))
         max_folders = min(CONTEXT_MAX, max(CONTEXT_FOLDERS, n))
         f = self.current_filters(ses)
+        if f["trash"]:                       # the trash view has no neighbours: the photos are not in their folders any more
+            return {"path": path, "before": [], "after": []}
         lst = self.folder_list(ses)
         keys = [(p.casefold(), p) for p in lst]
         pos = bisect.bisect_left(keys, (path.casefold(), path))
@@ -372,6 +389,10 @@ class App:
 
     def api_images(self, ses, path, fresh=True):
         f = self.current_filters(ses)
+        if f["trash"]:                       # newest first: the photo you just threw away is the one you look for
+            lst = [{k: v for k, v in x.items() if k != "path"} for x in self._trash_items(ses) if x["path"] == path]
+            return {"path": path, "display": self.display(path), "images": lst, "open": len(lst), "targets": len(lst),
+                    "first_open": 0 if lst else None}
         lst = self._mark(ses, path, self.images(ses, path, FOLDER_FRESH if fresh else FOLDER_TTL), f)
         hits = [b for b in lst if b["m"] and flt.status_ok(f["status"], b["rating"])]
         first = next((i for i, b in enumerate(lst) if b["m"] and flt.status_ok(f["status"], b["rating"])), None)
@@ -382,6 +403,16 @@ class App:
         """Next folder with photos to work on (unrated, or whatever the filter selects) after ``start``, wrapping around.
         Without a search the folders are checked one by one within a time budget and
         {'continue': path, 'left': n} may be answered to be called again; with a search the known matches decide at once."""
+        if self.current_filters(ses)["trash"]:
+            items = self._trash_items(ses)
+            if not items:
+                return {"done": True}
+            if not start:                    # coming into the trash view: the folder of the photo that went there last
+                return {"path": items[0]["path"], "display": self.display(items[0]["path"]), "checked": 1}
+            lst = sorted({x["path"] for x in items}, key=lambda p: (p.casefold(), p))
+            keys = [(p.casefold(), p) for p in lst]
+            pos = bisect.bisect_left(keys, (start.casefold(), start)) if inclusive else bisect.bisect_right(keys, (start.casefold(), start))
+            return {"path": lst[pos % len(lst)], "display": self.display(lst[pos % len(lst)]), "checked": 1}
         search = self.search_active(ses)
         lst = sorted(self.target_folders(ses), key=lambda p: (p.casefold(), p)) if search else self.folder_list(ses)
         if not lst:
@@ -511,6 +542,8 @@ class App:
             raise AppError(400, "Filters need Immich 3.2 or newer and API keys with the 'asset.read' permission", "filters_unavailable")
         hits = 0
         hidden = flt.excluder(f["exclude"])
+        if f["trash"]:
+            return {"hits": len(self._trash_items(ses))}
         if flt.needs_search(f):
             for acct in self.selection(ses):
                 for folder, ids in self.match_rows(acct, f).items():
@@ -633,6 +666,35 @@ class App:
                 pass
         return out
 
+    # --- Trash view (special filter): the photos this app moved to Immich's trash and that are still there, read from the protocol.
+    # Immich has no list of its trash that works across versions; the protocol knows every photo that was sent there (id, folder, name,
+    # the rating before). A later row for the same photo (restored, gone, rated again) takes it off the list.
+    def _trash_items(self, ses):
+        """[{id, uid, path, name, date (went to the trash), rating (before), trash, m}] of the selected accounts, newest first."""
+        chosen = {a["id"] for a in self.selection(ses)}
+        state = {}
+        for z in self._protocol_rows(chosen):
+            key = (z[5], z[1])
+            state.pop(key, None)              # whatever happened later wins; a second trash moves the photo to the end
+            if z[4] != "trash":
+                continue                      # restored / gone / a rating: not in the trash (any more)
+            full = csv_text(z[2])
+            path, name = full.rsplit("/", 1) if "/" in full else (full, "")
+            try:
+                old = int(z[3]) if z[3] != "" else None
+            except ValueError:
+                old = None
+            state[key] = {"id": z[1], "uid": z[5], "path": path, "name": name or z[1][:8], "date": z[0][:19], "rating": old,
+                          "trash": True, "m": True}
+        return list(reversed(list(state.values())))[:TRASH_MAX]
+
+    def _trash_folders(self, ses):
+        """{folder: number of photos in the trash view}."""
+        out = {}
+        for x in self._trash_items(ses):
+            out[x["path"]] = out.get(x["path"], 0) + 1
+        return out
+
     def today(self, ses):
         day = time.strftime("%Y-%m-%d")
         chosen = {a["id"] for a in self.selection(ses)}
@@ -640,10 +702,13 @@ class App:
         for z in self._protocol_rows({a["id"] for a in ses.accounts}):
             if z[0].startswith(day):
                 last[z[1]] = (z[4], z[5])
-        return sum(1 for v, u in last.values() if v not in ("", "trash", "restored") and u in chosen)     # trash rows are no rating
+        return sum(1 for v, u in last.values() if v not in ("", "trash", "restored", "gone") and u in chosen)     # trash rows are no rating
 
     def api_progress(self, ses):
         out = {"today": self.today(ses), "total": None, "rated": None}
+        if self.current_filters(ses)["trash"]:
+            out.update(mode="trash", matching=len(self._trash_items(ses)))
+            return out
         try:
             if self.search_active(ses):
                 out.update(self._filtered_numbers(ses))
@@ -786,7 +851,15 @@ class App:
     def api_restore(self, ses, d):
         """Take a photo out of Immich's trash again (undo of the trash button)."""
         aid, path, uid = self._asset_request(ses, d)
-        uid = self._with_owner_key(ses, uid, lambda acct: self.b.restore(acct, aid))
+        try:
+            uid = self._with_owner_key(ses, uid, lambda acct: self.b.restore(acct, aid))
+        except AppError as e:
+            if d.get("from_trash") is True and uid and e.code in ("immich_400", "immich_404"):
+                # from the trash view: Immich does not know the photo (any more): usually deleted for good after its trash delay.
+                # The protocol takes it off the list, otherwise it would stay there for ever.
+                self._log_row(aid, path, "", "trash", "gone", uid)
+                raise AppError(404, "Immich does not know this photo any more (deleted for good?). It is taken off the list.", "trash_gone")
+            raise
         with self.lock:
             self.folder_cache.pop((uid, path), None)            # read again from Immich: the photo is back
             self.user_folders.pop(uid, None)                    # (its folder may have been empty meanwhile)
@@ -954,7 +1027,7 @@ class App:
         for z in self._protocol_rows({a["id"] for a in ses.accounts})[-n:]:
             full = csv_text(z[2])
             path = full.rsplit("/", 1)[0] if "/" in full else full
-            if z[4] == "restored":          # a photo taken out of the trash again: its trash entry has nothing left to undo
+            if z[4] in ("restored", "gone"):          # a photo taken out of the trash again (or deleted for good): its trash entry has nothing left to undo
                 k = next((j for j in range(len(out) - 1, -1, -1) if out[j]["id"] == z[1] and out[j].get("trash")), None)
                 if k is not None:
                     del out[k]

@@ -78,6 +78,10 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .progress .bar{display:block;width:clamp(80px,12vw,200px);height:6px;border-radius:var(--r-pill);background:var(--surface-3);overflow:hidden}
 .progress .bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .35s ease}
 .tools{flex:none;display:flex;align-items:center;gap:2px}
+#sync{display:inline-flex;align-items:center;gap:3px;padding:0 8px;color:var(--accent);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;cursor:default}
+#sync .ico{width:18px;height:18px;animation:spin 1.1s linear infinite}
+#sync.err{color:var(--danger)}
+#sync.err .ico{animation:none}
 .users,.menuwrap{position:relative;display:inline-flex}
 #usersMenu,#mainMenu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--surface);border:1px solid var(--border);
   border-radius:var(--r-md);padding:6px;min-width:230px;box-shadow:var(--shadow);color:var(--text)}
@@ -194,7 +198,9 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .tcap .st{color:var(--star-ink);letter-spacing:1px}
 .tcap .st .off{color:var(--star-off)}
 .tcap .unr{color:var(--muted)}
-.tcap .from{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs)}
+.tcap .from{flex:0 4 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs)}
+.tcap .q{flex:0 1 auto;min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.tcap .q .best{color:var(--text);font-weight:600}
 
 /* ---- info bar below the photo */
 .info{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:0 var(--s1);min-height:44px}
@@ -236,6 +242,18 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .tcap .hf{color:var(--fav);margin-left:4px}
 .ib.sq.trash:disabled,.ib.sq.trash.off{opacity:.4;cursor:not-allowed;background:transparent}
 .ib.sq.trash.off:hover{background:transparent;border-color:var(--border)}
+
+/* trash view (special filter): only restoring is possible, so the rating buttons give way to one wide button */
+.restore{flex:3 1 0;display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:var(--accent);border:1px solid var(--accent);border-radius:var(--r-md);color:var(--accent-ink);font-weight:600}
+.restore:hover{filter:brightness(1.08)}
+.restore .ico{width:22px;height:22px}
+.restore:disabled,.restore.off{opacity:.4;cursor:not-allowed;filter:none}
+.intrash #stars .star,.intrash #btnFav,.intrash #btnClear,.intrash #btnUndo,.intrash #btnTrash,.intrash #btnCompare{display:none}
+#fsTrash{border:0;border-bottom:1px solid var(--border);margin:0;padding:var(--s3) 0;min-width:0}
+#fsTrash legend{padding:0 0 6px;color:var(--muted);font-size:var(--fs-sm);font-weight:500}
+#fsTrash .check{margin-top:0}
+#fsTrash .note2{margin:var(--s2) 0 0}
+#filterBody.trash-on .sec{opacity:.45;pointer-events:none}
 
 /* ---- toast */
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,6px);background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);

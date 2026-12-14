@@ -15,6 +15,7 @@ body.login{display:flex;overflow:auto;padding:var(--s4)}
 .card form > .primary{min-height:46px;margin-top:var(--s2);font-size:var(--fs)}
 .card .msg{color:var(--danger);min-height:1.4em;margin:0;font-size:var(--fs-sm)}
 .card .langs{margin:0;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
+.card .ver{margin:var(--s2) 0 0;text-align:center;color:var(--muted);font-size:var(--fs-xs);opacity:.7;user-select:text}
 .langlink{text-decoration:none;padding:6px 8px}
 .langlink.current{color:var(--text);font-weight:600}
 @media (max-width:480px){.card{padding:var(--s4) var(--s4) var(--s3)}.card .help{padding:var(--s3)}}
