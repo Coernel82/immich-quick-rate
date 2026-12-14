@@ -48,6 +48,9 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
   header with progress, a docked filter panel on a desktop and a bottom sheet on a phone, a `?` overview of all shortcuts.
 - Rate with `1`-`5` (keyboard, click or tap) and you land on the next unrated photo, then on the next folder with unrated photos.
 - Undo (`U`), remove a rating (`0`), browse (`←` `→` or swipe), skip (`Space`), search for a folder (`O`).
+- **Trash** (button left of the stars, `Del` or `X`): moves the photo to Immich's trash right away, instead of marking it with a low
+  rating to delete later. `U` takes it out of the trash again. Optional: needs the right `asset.delete`, see [Trash](#trash).
+- **Stars from** (menu): hide the low rating buttons, e.g. "from 3" when 1 and 2 stars would only have meant "delete".
 - **Videos** play in the app (`K` or a click; see [Videos](#videos)) and can be rated like photos.
 - **Compare similar photos** (`C`): the photo is shown together with the photos that look like it (near-duplicates, bursts) as a grid,
   so you can rate the best one highest and the rest lower - see [Compare mode](#compare-mode).
@@ -146,9 +149,28 @@ The login page shows the same list; the app checks it at sign-in and names missi
 | `tag.read` | filters: choose tags |
 <!-- permissions:end -->
 
-No delete, download, upload or admin permission is needed - the app **cannot** delete anything. The key can be revoked in
+**Optional:** `asset.delete` for the [trash button](#trash) (DELETE /assets with `force: false`, POST /trash/restore/assets). Without it
+the app works as before and shows no trash button. A key with `all` keeps it when the app reduces the key. A key reduced by an older
+version lacks it and can never be widened again: create a new key for the trash.
+
+No download, upload or admin permission is needed, and the app never deletes for good (only to Immich's trash). The key can be revoked in
 Immich at any time (*Account settings → API keys*). If Immich's endpoint `GET /api-keys/me` is not available, the app accepts
 a key as soon as `GET /users/me` works. (The permission names were checked against Immich's server code; tested with Immich 3.4.x.)
+
+## Trash
+
+Rating duplicates or bad shots with 1 or 2 stars as a "delete later" mark has a catch: tools that learn from your ratings (for example
+an auto-rating tool that treats every hand-set rating as a training label, rejected ones as 1 star) then learn from photos that are
+only duplicates. The trash button skips that step: the photo goes straight to Immich's trash, where such tools no longer see it.
+
+- The button sits left of the stars (red bin), keys `Del` or `X`. In compare mode it acts on the active tile, and the group stays on
+  the screen while it has tiles left to do.
+- `U` (undo) takes the photo out of the trash again and jumps to it, also after a reload.
+- Nothing is deleted for good: Immich empties its trash after its own delay (default 30 days, *Administration → Settings → Trash*).
+- The button appears only if a signed-in key has `asset.delete`; it is greyed out for photos of an account whose key lacks it.
+
+**Stars from** (menu, remembered in the browser) hides the rating buttons below the chosen number, so a slip cannot rate a photo with a
+value that only meant "delete": from 2 hides 1 star, from 3 hides 1 and 2 stars, from 1 shows all five. Their keys are ignored with a hint.
 
 ## Filters
 
@@ -223,6 +245,7 @@ Ratings are saved like in the normal view, with the photo's own owner key and fo
 |---|---|
 | `1` - `5` | rate and jump to the next unrated photo (then the next folder with unrated photos) |
 | `0` | remove the rating (stay on the photo) |
+| `Del` or `X` | move the photo to Immich's trash (needs `asset.delete`; `U` takes it back out) |
 | `←` `→`, swipe | browse without rating |
 | `Space` | skip: next unrated photo without rating (like the Skip button; not while typing in a field or with a panel / dialog open) |
 | `K` | play / pause the video |

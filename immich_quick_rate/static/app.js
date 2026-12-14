@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const CMP_KEY = 'immich_quick_rate_compare';
 const MAGNET_KEY = 'immich_quick_rate_magnet';
+const MIN_STAR_KEY = 'immich_quick_rate_min_star';     // rating buttons are shown from this number of stars on (1-3)
 const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
   i: 0,
@@ -20,7 +21,8 @@ const S = {
   gen: 0,              // bumped on every selection change so stale look-ahead searches are dropped
   filters: null,       // applied filter criteria (server side, see filters.py)
   defaults: null,      // criteria without any filter
-  caps: {search: false, people: false, albums: false, tags: false},
+  caps: {search: false, people: false, albums: false, tags: false, trash: []},   // trash: ids of the accounts whose key may use the trash
+  minStar: 1,          // lower ratings are hidden (their photos go to the trash instead); see setMinStar
   draft: null,         // criteria being edited in the filter panel
   cmp: {               // compare mode: the current photo together with the photos that look like it (see "compare mode" below)
     on: remember(CMP_KEY) === true,
@@ -163,6 +165,7 @@ function render() {
     $('vbadge').textContent = ''; $('frame').classList.remove('dim');
   }
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!c && c.rating === +k.dataset.r));
+  trashButton();
   if (!PHONE.matches) applyLayout(arOf(c));
   if (!cmpSync(c)) { sides(); preload(); }          // the group replaces the neighbours and their preloading
   lookAhead();
@@ -432,6 +435,7 @@ async function toNextOpen(notify) {
 function rate(n) {            // n = 1..5 or null
   const c = cur();
   if (!c || S.locked) return;
+  if (n != null && n < S.minStar) { toast(t('star_hidden', {n}), true, 2500); return; }
   if (S.cmp.view) { cmpRate(n); return; }
   const old = c.rating;
   stopVideo();
@@ -469,6 +473,7 @@ async function undo() {
   if (!u) { toast(t('nothing_to_undo')); return; }
   const user = u.uid && S.users.find(x => x.id === u.uid);
   if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
+  if (u.trash) { await untrash(u); return; }
   if (S.cmp.view && S.cmp.items.some(x => x.id === u.id)) { cmpUndo(u); return; }        // a tile of the shown group: revert it in place
   S.locked = true;
   try {
@@ -481,6 +486,89 @@ async function undo() {
   } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
   finally { S.locked = false; }
 }
+
+// ---------------------------------------------------------------- trash (optional right asset.delete) and "stars from"
+// The trash button moves the current photo (in the compare mode: the active tile) to Immich's trash. It is not deleted for good: undo (U)
+// takes it out of the trash again, and Immich itself only empties the trash after its own delay. The photo leaves every list at once.
+const canTrash = x => !!x && (S.caps.trash || []).includes(x.uid);
+function trashButton() {
+  const b = $('btnTrash'), x = S.cmp.view ? cmpActive() : cur();
+  b.hidden = !(S.caps.trash || []).length;
+  b.disabled = !x || !canTrash(x);
+}
+function forget(id) {                    // a photo went to the trash: take it out of the folder, its neighbours and the compare groups
+  const f = S.folder, m = S.cmp;
+  if (f) {
+    const k = f.images.findIndex(b => b.id === id);
+    if (k >= 0) { f.images.splice(k, 1); if (k < S.i) S.i--; }
+    if (S.i >= f.images.length) S.i = Math.max(0, f.images.length - 1);
+    if (f.ctx) { f.ctx.before = f.ctx.before.filter(b => b.id !== id); f.ctx.after = f.ctx.after.filter(b => b.id !== id); }
+  }
+  for (const r of m.cache.values()) r.images = r.images.filter(b => b.id !== id);
+  const k = m.items.findIndex(b => b.id === id);
+  if (k >= 0) m.items.splice(k, 1);
+  m.done.delete(id);
+  S.ahead = null;
+  return k;
+}
+async function trash() {
+  if (S.locked || !S.folder) return;
+  const inCmp = S.cmp.view, x = inCmp ? cmpActive() : cur();
+  if (!x) return;
+  if (!canTrash(x)) { toast(t('trash_no_right'), true, 3500); return; }
+  const path = inCmp ? x.path : S.folder.path;
+  stopVideo();
+  S.locked = true;
+  let r;
+  try { r = await post('/api/trash', {id: x.id, uid: x.uid, path}); }
+  catch (e) { toast(t('trash_failed', {msg: e.message}), true, 4000); return; }
+  finally { S.locked = false; }
+  setProgress(r); renderProgress();
+  S.undo.push({trash: true, id: x.id, uid: r.uid || x.uid, path, old: x.rating == null ? null : x.rating, name: x.name});
+  if (S.undo.length > 200) S.undo.shift();
+  const wasRef = inCmp && x.id === S.cmp.ref;
+  const tile = forget(x.id);
+  toast(t('trashed_toast', {name: x.name}), false, 1800);
+  if (inCmp) { cmpAfterTrash(tile, wasRef); return; }
+  const k = nextOpen(S.i);
+  if (k >= 0) go(k); else await nextFolder(S.folder.path, false, true);
+}
+// Compare mode: stay in the group while it has tiles left to do (the next one becomes active), else go on like after the last rating
+function cmpAfterTrash(from, wasRef) {
+  const m = S.cmp, st = S.filters ? S.filters.status : 'unrated', n = m.items.length;
+  let next = -1;
+  for (let d = 0; d < n; d++) {
+    const k = (Math.max(0, from) + d) % n, y = m.items[k];
+    if (!m.done.has(y.id) && statusOk(st, y.rating)) { next = k; break; }
+  }
+  if (next < 0) { cmpLeave(true); return; }
+  m.active = next;
+  if (wasRef) {                          // the group's photo of this folder is gone: another member of the group stands for it
+    const k = S.folder.images.findIndex(b => m.items.some(y => y.id === b.id));
+    if (k < 0) { cmpLeave(true); return; }
+    S.i = k; m.ref = S.folder.images[k].id; m.sig = '';
+    render(); saveState(); return;
+  }
+  m.sig = ''; cmpDraw();
+}
+async function untrash(u) {
+  S.locked = true;
+  try {
+    const r = await post('/api/restore', {id: u.id, uid: u.uid, path: u.path});
+    setProgress(r); renderProgress();
+    S.cmp.cache.clear(); S.cmp.ref = null; S.ahead = null; S.list = null;
+    await loadFolder(u.path, u.id, true);
+    toast(t('trash_undone', {name: u.name || ''}));
+  } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
+  finally { S.locked = false; }
+}
+function setMinStar(n, save) {
+  S.minStar = [1, 2, 3].includes(n) ? n : 1;
+  if (save) remember(MIN_STAR_KEY, S.minStar);
+  document.querySelectorAll('.star').forEach(k => { k.hidden = +k.dataset.r < S.minStar; });
+  document.querySelectorAll('[data-min-star]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.minStar === S.minStar)));
+}
+setMinStar(remember(MIN_STAR_KEY), false);
 
 // ---------------------------------------------------------------- compare mode
 // With the mode on, the stage shows the current photo (the "reference") together with the photos that look like it (server: /api/similar =
@@ -670,6 +758,7 @@ function cmpDraw() {
   });
   const a = m.items[m.active];
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!a && a.rating === +k.dataset.r));
+  trashButton();
   cmpLayout();                                           // (also after switching between phone and desktop)
   if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: magnetOn() ? 'center' : 'nearest'});
 }
@@ -926,6 +1015,7 @@ let chipList = [];
 async function loadFilters() {
   const r = await api('/api/filters');
   S.filters = r.filters; S.defaults = r.defaults; S.caps = r.caps;
+  trashButton();
   $('btnFilter').hidden = false;          // the folder exclusions work without Immich's search too
   renderFilterState();
 }
@@ -997,6 +1087,7 @@ async function applyFilters(f, refresh) {
   try { r = await post('/api/filters', {filters: f, refresh: !!refresh}); }
   catch (e) { busy(false); S.locked = false; toast(t('f_failed', {msg: e.message}), true, 5000); return false; }
   S.filters = r.filters; S.caps = r.caps;
+  trashButton();
   S.list = null; S.ahead = null; S.gen++;
   busy(false); closeFilter(); renderFilterState(); S.locked = false;
   refreshProgress();
@@ -1242,6 +1333,7 @@ $('btnHelp').onclick = openHelp;
 $('helpClose').onclick = closeHelp;
 $('help').addEventListener('mousedown', e => { if (e.target === $('help')) closeHelp(); });
 document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { window.setTheme(b.dataset.setTheme); syncTheme(); }));
+document.querySelectorAll('[data-min-star]').forEach(b => b.addEventListener('click', () => setMinStar(+b.dataset.minStar, true)));
 // A click outside an open menu only closes it and triggers nothing else (e.g. no rating)
 document.addEventListener('click', e => {
   if (mainMenuOpen() && !e.target.closest('.menuwrap')) { e.stopPropagation(); e.preventDefault(); closeMenu(); }
@@ -1252,6 +1344,7 @@ document.querySelectorAll('.star').forEach(k => k.addEventListener('click', () =
 $('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
 $('btnUndo').onclick = undo;
 $('btnClear').onclick = () => rate(null);
+$('btnTrash').onclick = trash;
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
 document.addEventListener('click', e => {
@@ -1295,6 +1388,7 @@ addEventListener('keydown', e => {
   if (S.locked) { if (e.key === ' ') e.preventDefault(); return; }
   if (/^[1-5]$/.test(e.key)) { rate(+e.key); e.preventDefault(); }
   else if (e.key === '0') { rate(null); e.preventDefault(); }
+  else if (e.key === 'Delete' || e.key === 'x' || e.key === 'X') { trash(); e.preventDefault(); }
   else if (e.key === ' ') { if (S.folder) toNextOpen(false); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
   else if (e.key === 'ArrowRight') { if (!step(1)) toast(t('end_of_folder')); e.preventDefault(); }
@@ -1339,7 +1433,7 @@ async function start() {
     } catch (e) { /* no storage */ }
     await loadFilters();
     refreshProgress();
-    api('/api/recent').then(r => { S.undo = r.recent.map(x => ({id: x.id, uid: x.uid, path: x.path, old: x.old, new: x.new})).concat(S.undo); }).catch(() => {});
+    api('/api/recent').then(r => { S.undo = r.recent.map(x => ({id: x.id, uid: x.uid, path: x.path, old: x.old, new: x.new, trash: !!x.trash, name: x.name})).concat(S.undo); }).catch(() => {});
     if (S.queue.length) pump();
     const state = await api('/api/state');
     let ok = false;

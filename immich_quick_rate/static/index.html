@@ -31,6 +31,7 @@
   <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M5.5 3.5h4.5v8.5a2 2 0 0 0 4 0V3.5h4.5v8.5a6.5 6.5 0 0 1-13 0zM5.5 8h4.5M14 8h4.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6"/></symbol>
   <symbol id="i-search"viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
 </svg>
 <div id="app">
@@ -71,6 +72,10 @@
       <div id="mainMenu" hidden>
         <div class="mrow"><span data-i18n="language"></span>
           <span class="segs"><a href="?lang=en" class="langlink" data-lang="en">EN</a><a href="?lang=de" class="langlink" data-lang="de">DE</a></span></div>
+        <div class="mrow" data-i18n-title="min_star_tip"><span data-i18n="min_star"></span>
+          <span class="segs" id="minStarSeg">
+            <button type="button" data-min-star="1">1</button><button type="button" data-min-star="2">2</button><button type="button" data-min-star="3">3</button>
+          </span></div>
         <div class="mrow"><span data-i18n="theme"></span>
           <span class="segs" id="themeSeg">
             <button type="button" data-set-theme="auto" data-i18n="theme_auto"></button><button type="button" data-set-theme="light" data-i18n="theme_light"></button><button type="button" data-set-theme="dark" data-i18n="theme_dark"></button>
@@ -101,11 +106,13 @@
   <div id="cmp" hidden><div id="cmpBar"><div id="cmpHead"></div><button type="button" class="ib sm" id="btnMagnet" aria-pressed="false" data-i18n-title="magnet_title" data-i18n-aria="magnet_title"><svg class="ico"><use href="#i-magnet"/></svg></button></div><div id="cmpGrid"></div></div>
 </main>
 <nav id="stars">
+  <button type="button" class="ib sq trash" id="btnTrash" hidden data-i18n-title="trash_tip" data-i18n-aria="trash_tip"><svg class="ico"><use href="#i-trash"/></svg></button>
   <button type="button" class="star" data-r="1"><b>1</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="2"><b>2</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="3"><b>3</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="4"><b>4</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="5"><b>5</b><svg class="ico"><use href="#i-star"/></svg></button>
+  <span class="brk"></span>
   <button type="button" class="skip" id="btnSkip" data-i18n-title="skip_tip"><svg class="ico"><use href="#i-skip"/></svg><span data-i18n="skip"></span></button>
   <button type="button" class="ib sq undo" id="btnUndo" data-i18n-title="undo_tip" data-i18n-aria="undo_tip"><svg class="ico"><use href="#i-undo"/></svg></button>
   <button type="button" class="ib sq clear" id="btnClear" data-i18n-title="clear_tip" data-i18n-aria="clear_tip"><svg class="ico"><use href="#i-clear"/></svg></button>
@@ -126,6 +133,7 @@
     <dl class="keys">
       <dt><kbd>1</kbd> &ndash; <kbd>5</kbd></dt><dd data-i18n="k_rate"></dd>
       <dt><kbd>0</kbd></dt><dd data-i18n="k_remove"></dd>
+      <dt><kbd>Del</kbd> <kbd>X</kbd></dt><dd data-i18n="k_trash"></dd>
       <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd data-i18n="k_browse"></dd>
       <dt><kbd>Space</kbd></dt><dd data-i18n="k_skip"></dd>
       <dt><kbd>K</kbd></dt><dd data-i18n="k_video"></dd>

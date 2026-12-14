@@ -17,7 +17,7 @@ from .config import LANGUAGES, Config, ConfigError, load, normalize_base_path, r
 from .core import CONTEXT_SIDE, App, log
 from .demo import DEMO_LOGIN_KEYS, DemoBackend
 from .i18n import pick_language, strings_for
-from .immich import REQUIRED_PERMISSIONS, AppError, ImmichBackend
+from .immich import OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, AppError, ImmichBackend
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 # whitelist of files below /static/ -> (content type, cache policy); text types are served as UTF-8
@@ -162,7 +162,8 @@ class Handler(BaseHTTPRequestHandler):
         with open(os.path.join(STATIC_DIR, name), encoding="utf-8") as f:
             html = f.read()
         boot = {"base": self.cfg.base_path, "lang": lang, "strings": strings_for(lang), "demo": self.cfg.demo,
-                "permissions": list(REQUIRED_PERMISSIONS), "immich_public_url": self.cfg.immich_public_url,
+                "permissions": list(REQUIRED_PERMISSIONS),
+                "optional_permissions": list(OPTIONAL_PERMISSIONS), "immich_public_url": self.cfg.immich_public_url,
                 "demo_keys": list(DEMO_LOGIN_KEYS) if self.cfg.demo else []}
         boot.update(boot_extra or {})
         html = html.replace("{{BASE}}", self.cfg.base_path).replace("{{LANG}}", lang).replace("{{BOOT}}", json_for_html(boot))
@@ -366,6 +367,10 @@ class Handler(BaseHTTPRequestHandler):
         elif method == "POST":
             if path == "/api/rate":
                 return self.send_json(200, app.api_rate(ses, body))
+            if path == "/api/trash":
+                return self.send_json(200, app.api_trash(ses, body))
+            if path == "/api/restore":
+                return self.send_json(200, app.api_restore(ses, body))
             if path == "/api/state":
                 return self.send_json(200, app.api_save_state(ses, body))
             if path == "/api/users":

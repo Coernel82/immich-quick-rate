@@ -625,7 +625,7 @@ class App:
         for z in self._protocol_rows({a["id"] for a in ses.accounts}):
             if z[0].startswith(day):
                 last[z[1]] = (z[4], z[5])
-        return sum(1 for v, u in last.values() if v != "" and u in chosen)
+        return sum(1 for v, u in last.values() if v not in ("", "trash", "restored") and u in chosen)     # trash rows are no rating
 
     def api_progress(self, ses):
         out = {"today": self.today(ses), "total": None, "rated": None}
@@ -694,14 +694,87 @@ class App:
             for (u, _q), m in self.matches.items():
                 if u == uid and aid in m[1].get(path, ()):
                     m[1][path][aid] = rating
-        row = [datetime.now().astimezone().isoformat(timespec="seconds"), aid,
-               csv_cell((path + "/" + name) if name else path), "" if old is None else old, "" if rating is None else rating, uid]
-        with self.file_lock:
-            with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow(row)
+        self._log_row(aid, path, name, old, rating, uid)
         out = self.api_progress(ses)
         out.update(ok=True, old=old, new=rating, uid=uid)
         return out
+
+    # --- Trash: move a photo to Immich's trash (needs the optional right asset.delete) and take it out again on undo
+    def _asset_request(self, ses, d):
+        """(id, path, uid or None) of a trash / restore request, checked."""
+        aid, path = d.get("id"), d.get("path") or ""
+        if not isinstance(aid, str) or not UUID_RE.match(aid):
+            raise AppError(400, "id missing or invalid", "bad_request")
+        if not isinstance(path, str) or len(path) > MAX_PATH:
+            raise AppError(400, "path must be a string of at most %d characters" % MAX_PATH, "bad_request")
+        uid = d.get("uid") if isinstance(d.get("uid"), str) and ses.account(d.get("uid")) else None
+        return aid, path, uid
+
+    def _with_owner_key(self, ses, uid, call):
+        """Run ``call(acct)`` with the owner's key (the named account, else each account of the session in turn). Returns the uid used."""
+        candidates = [ses.account(uid)] if uid else list(ses.accounts)
+        for k, acct in enumerate(candidates):
+            try:
+                call(acct)
+                return acct["id"]
+            except AppError as e:
+                if k + 1 >= len(candidates) or e.code not in NO_ACCESS:
+                    raise
+
+    def _log_row(self, aid, path, name, old, new, uid):
+        row = [datetime.now().astimezone().isoformat(timespec="seconds"), aid,
+               csv_cell((path + "/" + name) if name else path), "" if old is None else old, "" if new is None else new, uid]
+        with self.file_lock:
+            with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow(row)
+
+    def api_trash(self, ses, d):
+        """Move a photo to Immich's trash. It leaves the folder (and the numbers) at once; ``restore`` brings it back."""
+        aid, path, uid = self._asset_request(ses, d)
+        cached_uid, image = self._find(ses, aid, path, uid)
+        uid = uid or cached_uid
+        if uid and not self.b.can(ses.account(uid), "asset.delete"):
+            raise AppError(403, "The API key lacks the permission asset.delete (needed for the trash)", "no_trash")
+        uid = self._with_owner_key(ses, uid, lambda acct: self.b.trash(acct, aid))
+        old = image["rating"] if image else None
+        with self.lock:
+            e = self.folder_cache.get((uid, path))
+            if e:
+                self.folder_cache[(uid, path)] = (e[0], [b for b in e[1] if b["id"] != aid])
+            kind = "VIDEO" if image and image.get("video") else "IMAGE"
+            for key, st in list(self.stats.items()):
+                if key[0] == uid and kind in key[1]:
+                    self.stats[key] = (st[0], st[1] - 1, st[2] - (1 if old is None else 0), st[3])
+            for (u, _q), m in self.matches.items():
+                if u == uid and aid in m[1].get(path, ()):
+                    del m[1][path][aid]
+            self._forget_similar(uid)
+        self._log_row(aid, path, image["name"] if image else "", old, "trash", uid)
+        out = self.api_progress(ses)
+        out.update(ok=True, uid=uid, old=old)
+        return out
+
+    def api_restore(self, ses, d):
+        """Take a photo out of Immich's trash again (undo of the trash button)."""
+        aid, path, uid = self._asset_request(ses, d)
+        uid = self._with_owner_key(ses, uid, lambda acct: self.b.restore(acct, aid))
+        with self.lock:
+            self.folder_cache.pop((uid, path), None)            # read again from Immich: the photo is back
+            self.user_folders.pop(uid, None)                    # (its folder may have been empty meanwhile)
+            for key in [k for k in self.stats if k[0] == uid]:
+                del self.stats[key]
+            for key in [k for k in self.matches if k[0] == uid]:
+                del self.matches[key]
+            self._forget_similar(uid)
+        self._log_row(aid, path, "", "trash", "restored", uid)
+        out = self.api_progress(ses)
+        out.update(ok=True, uid=uid)
+        return out
+
+    def _forget_similar(self, uid):
+        """Groups of the compare mode may hold a photo that went to / came back from the trash (call with the lock held)."""
+        for key in [k for k in self.similar_cache if k[0] == uid]:
+            del self.similar_cache[key]
 
     # --- Compare mode: the photo together with the photos that look like it
     def _similar_ranked(self, acct, aid):
@@ -834,6 +907,18 @@ class App:
         for z in self._protocol_rows({a["id"] for a in ses.accounts})[-n:]:
             full = csv_text(z[2])
             path = full.rsplit("/", 1)[0] if "/" in full else full
+            if z[4] == "restored":          # a photo taken out of the trash again: its trash entry has nothing left to undo
+                k = next((j for j in range(len(out) - 1, -1, -1) if out[j]["id"] == z[1] and out[j].get("trash")), None)
+                if k is not None:
+                    del out[k]
+                continue
+            if z[4] == "trash":             # undo = take it out of the trash again
+                try:
+                    out.append({"time": z[0], "id": z[1], "path": path, "uid": z[5], "trash": True, "name": full.rsplit("/", 1)[-1],
+                                "old": int(z[3]) if z[3] != "" else None, "new": None})
+                except ValueError:
+                    pass
+                continue
             try:
                 out.append({"time": z[0], "id": z[1], "path": path, "uid": z[5],
                             "old": int(z[3]) if z[3] != "" else None, "new": int(z[4]) if z[4] != "" else None})

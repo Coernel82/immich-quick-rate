@@ -20,7 +20,8 @@ reproduce the problem and what an attacker could do. You will get an answer with
   cached on the server (folders, hit lists, people, statistics, neighbours) is shared between users: it is kept per Immich
   user and only reachable through a session that holds that user's key. The rating protocol (`ratings.csv`) is filtered by
   the session's accounts when it is read.
-- Create the key with the **minimal permissions** listed in the README (no delete, no download, no admin rights). At sign-in
+- Create the key with the **minimal permissions** listed in the README (no download, no admin rights; `asset.delete` only if you want
+  the trash button, which moves photos to Immich's trash and never deletes for good). At sign-in
   the app checks them and names missing ones; a key with the permission `all` works as well but is more than needed.
 - Run it behind HTTPS when it is reachable from outside your home network (reverse proxy): the key travels once at sign-in.
 - Protect the data directory: `sessions.json` contains API keys. Keep it out of backups and cloud-synced folders (or encrypt

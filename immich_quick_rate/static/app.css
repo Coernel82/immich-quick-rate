@@ -203,8 +203,11 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 #badge.unrated{background:var(--surface-2);color:var(--muted);font-size:var(--fs-sm);letter-spacing:0}
 
 /* ---- rating bar */
-#stars{flex:none;display:grid;grid-template-columns:repeat(5,1fr) 1.5fr 44px 44px;gap:var(--s2);padding:var(--s2) var(--s4) var(--s4);align-items:stretch}
-.star{display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);
+/* flex, not a fixed grid: hidden stars (setting "stars from") and the optional trash button leave no gap */
+#stars{flex:none;display:flex;gap:var(--s2);padding:var(--s2) var(--s4) var(--s4);align-items:stretch}
+#stars>*{min-width:0}
+#stars .brk{display:none}
+.star{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);
   color:var(--star-ink);transition:background var(--ease),border-color var(--ease),transform var(--ease)}
 .star b{color:var(--text);font-size:var(--fs-xl);font-weight:600;line-height:1}
 .star .ico{width:22px;height:22px;fill:currentColor;stroke:none}
@@ -214,10 +217,13 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .star:active{transform:scale(.97)}
 .star.pulse{animation:pulse .32s ease-out}
 @keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
-.skip{display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:transparent;border:1px dashed var(--border-strong);border-radius:var(--r-md);color:var(--muted);transition:color var(--ease),border-color var(--ease)}
+.skip{flex:1.5 1 0;display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:transparent;border:1px dashed var(--border-strong);border-radius:var(--r-md);color:var(--muted);transition:color var(--ease),border-color var(--ease)}
 .skip:hover{color:var(--text);border-color:var(--muted)}
-.ib.sq{width:44px;height:auto;min-height:52px;border-color:var(--border);background:transparent}
+.ib.sq{flex:0 0 44px;width:44px;height:auto;min-height:52px;border-color:var(--border);background:transparent}
 .ib.sq:hover{background:var(--surface-2)}
+.ib.sq.trash{flex-basis:52px;width:52px;color:var(--danger)}
+.ib.sq.trash:hover{background:var(--danger-bg);border-color:var(--danger-line)}
+.ib.sq.trash:disabled{opacity:.4;cursor:not-allowed;background:transparent}
 
 /* ---- toast */
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,6px);background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);
@@ -380,14 +386,14 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   .meta .sub{font-size:var(--fs-xs)}
   .status{flex-direction:column;align-items:flex-end;gap:4px;font-size:var(--fs-xs)}
   #badge{padding:2px 9px;font-size:var(--fs-sm)}
-  #stars{grid-template-columns:repeat(5,1fr);gap:6px;padding:var(--s1) var(--s3) var(--s3)}
+  #stars{flex-wrap:wrap;gap:6px;padding:var(--s1) var(--s3) var(--s3)}
+  #stars .brk{display:block;flex:0 0 100%;height:0}              /* second row: skip, undo, clear */
   .star{flex-direction:column;gap:0;min-height:50px;padding:4px 0}
   .star b{font-size:var(--fs-lg)}
   .star .ico{width:16px;height:16px}
-  .skip{grid-column:1/4;min-height:48px}
-  .ib.sq{width:auto;min-height:48px}
-  .undo{grid-column:4}
-  .clear{grid-column:5}
+  .skip{flex:3 1 0;min-height:48px}
+  .ib.sq{flex:1 1 0;width:auto;min-height:48px}
+  .ib.sq.trash{flex:0 0 52px;width:52px;min-height:50px}
   #toast{bottom:150px}
   #usersMenu,#mainMenu{right:-4px}
   #finder,#help,#addAcct{padding:var(--s3)}
@@ -398,8 +404,10 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   #filterBody{padding:0 var(--s3) var(--s3)}
 }
 @media (max-width:760px) and (max-height:620px){
-  #stars{grid-template-columns:repeat(5,1fr) 1.4fr 44px 44px}
-  .skip,.undo,.clear{grid-column:auto}
+  #stars{flex-wrap:nowrap}
+  #stars .brk{display:none}
+  .skip{flex:1.4 1 0}
+  .ib.sq{flex:0 0 44px;width:44px}
 }
 @media (hover:none){
   .th:hover{transform:none}

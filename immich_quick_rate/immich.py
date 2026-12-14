@@ -25,6 +25,11 @@ REQUIRED_PERMISSIONS = {
     "album.read": "filters: choose albums",
     "tag.read": "filters: choose tags",
 }
+# Rights the app can use but does not insist on: without them the feature is just not offered. A key with ``all`` keeps them when the
+# app reduces it (narrow_key), so "Select all" gives the full app.
+OPTIONAL_PERMISSIONS = {
+    "asset.delete": "trash button: move a photo to Immich's trash and restore it on undo (DELETE /assets, POST /trash/restore/assets)",
+}
 FILTER_MIN_VERSION = (3, 2, 0)      # Immich introduced the ``filter`` object of the search API in 3.2
 SEARCH_PAGE = 1000                  # photos per search request (Immich's maximum)
 SEARCH_LIMIT = 300_000              # safety net: never collect more matches than this
@@ -159,19 +164,19 @@ class ImmichBackend:
         return {"id": uid, "name": str(name or "user")[:100], "perms": perms}
 
     def narrow_key(self, key):
-        """Reduce a key that has the permission ``all`` to exactly REQUIRED_PERMISSIONS (PUT /api-keys/{id}, made with the key itself:
+        """Reduce a key that has the permission ``all`` to exactly REQUIRED_PERMISSIONS + OPTIONAL_PERMISSIONS (PUT /api-keys/{id}, made with the key itself:
         ``all`` includes apiKey.update). The key itself, its secret and its name stay the same; a key can never widen itself again.
         Returns the new permission list. Raises AppError."""
         info = self._json_raw(key, "GET", "/api-keys/me", timeout=15) or {}
         kid = info.get("id")
         if not isinstance(kid, str) or not kid:
             raise AppError(502, "Immich did not return the key's id", "immich_response")
-        body = {"permissions": list(REQUIRED_PERMISSIONS)}
+        body = {"permissions": list(REQUIRED_PERMISSIONS) + list(OPTIONAL_PERMISSIONS)}
         if isinstance(info.get("name"), str) and info["name"]:
             body["name"] = info["name"]
         out = self._json_raw(key, "PUT", "/api-keys/" + urllib.parse.quote(kid, safe=""), body, timeout=15) or {}
         perms = out.get("permissions")
-        return [p for p in perms if isinstance(p, str)] if isinstance(perms, list) else list(REQUIRED_PERMISSIONS)
+        return [p for p in perms if isinstance(p, str)] if isinstance(perms, list) else body["permissions"]
 
     @staticmethod
     def can(acct, perm):
@@ -190,7 +195,8 @@ class ImmichBackend:
         return {"search": search, "reason": reason,
                 "people": search and all(self.can(a, "person.read") for a in accts),
                 "albums": search and all(self.can(a, "album.read") for a in accts),
-                "tags": search and all(self.can(a, "tag.read") for a in accts)}
+                "tags": search and all(self.can(a, "tag.read") for a in accts),
+                "trash": [a["id"] for a in accts if self.can(a, "asset.delete")]}
 
     @staticmethod
     def _token(acct):
@@ -208,6 +214,14 @@ class ImmichBackend:
 
     def set_rating(self, acct, asset_id, rating):
         self._json(acct, "PUT", "/assets/" + urllib.parse.quote(asset_id, safe=""), {"rating": rating})
+
+    def trash(self, acct, asset_id):
+        """Move the asset to Immich's trash (not deleted for good: Immich empties the trash after its own delay)."""
+        self._json(acct, "DELETE", "/assets", {"ids": [asset_id], "force": False})
+
+    def restore(self, acct, asset_id):
+        """Take the asset out of Immich's trash again (undo of ``trash``)."""
+        self._json(acct, "POST", "/trash/restore/assets", {"ids": [asset_id]})
 
     def image(self, acct, asset_id, size):
         _, ctype, raw = self._request(

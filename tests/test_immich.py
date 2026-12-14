@@ -5,12 +5,13 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from immich_quick_rate.immich import REQUIRED_PERMISSIONS, AppError, ImmichBackend
+from immich_quick_rate.immich import OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, AppError, ImmichBackend
 from tests.helpers import JSON, RunningApp
 
 U1, U2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 A1, A2 = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"
 ALL = list(REQUIRED_PERMISSIONS)
+NARROWED = ALL + list(OPTIONAL_PERMISSIONS)       # what a key with "all" is reduced to
 
 
 class FakeImmich(BaseHTTPRequestHandler):
@@ -73,7 +74,19 @@ class FakeImmich(BaseHTTPRequestHandler):
                 return
             return self.reply(200, [{"id": i, "type": "IMAGE", "originalFileName": i[-1] + ".jpg", "ownerId": a["owner"],
                                      "localDateTime": "2020-01-01T10:00:00.000Z", "exifInfo": {"rating": a["rating"]}}
-                                    for i, a in self.assets.items() if a["owner"] == k["id"]])
+                                    for i, a in self.assets.items() if a["owner"] == k["id"] and not a.get("trashed")])
+        if u.path in ("/api/assets", "/api/trash/restore/assets"):
+            if not need("asset.delete"):
+                return
+            trashed = method == "DELETE"
+            if trashed and body.get("force") is not False:
+                return self.reply(400, {"message": "the test only expects force: false"})
+            for i in body["ids"]:
+                a = self.assets.get(i)
+                if not a or a["owner"] != k["id"]:
+                    return self.reply(400, {"message": "Not found or no asset.delete access"})
+                a["trashed"] = trashed
+            return self.reply(204, {}) if trashed else self.reply(200, {"count": len(body["ids"])})
         if u.path == "/api/stacks":
             return need("stack.read") and self.reply(200, [])
         if u.path.startswith("/api/assets/") and method == "PUT":
@@ -162,6 +175,9 @@ class FakeImmich(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.handle_any("POST")
+
+    def do_DELETE(self):
+        self.handle_any("DELETE")
 
 
 def acct(token, uid, name):
@@ -299,7 +315,7 @@ class ImmichTests(unittest.TestCase):
         app = self.app()
         r, raw = app.request("POST", "/api/login", {"key": "tok-alex-key", "narrow": True}, JSON, cookie=False)
         self.assertEqual((r.status, json.loads(raw)["narrowed"]), (200, "ok"))
-        self.assertEqual(FakeImmich.keys["tok-alex-key"]["perms"], ALL)                  # exactly the required ones, nothing more
+        self.assertEqual(FakeImmich.keys["tok-alex-key"]["perms"], NARROWED)             # the required and the optional ones, nothing more
         self.assertIn(("PUT", "/api/api-keys/k", "tok-alex-key"), FakeImmich.calls)      # made with the key itself
 
     def test_without_the_choice_a_key_is_never_changed(self):
@@ -331,11 +347,45 @@ class ImmichTests(unittest.TestCase):
         FakeImmich.keys["tok-sam-key"]["perms"] = ["all"]
         status, body = app.post_json("/api/accounts", {"key": "tok-sam-key", "narrow": True})
         self.assertEqual((status, body["narrowed"]), (200, "ok"))
-        self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], ALL)
+        self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], NARROWED)
         FakeImmich.keys["tok-sam-key"]["perms"] = ["all"]
         status, body = app.post_json("/api/accounts", {"key": "tok-sam-key", "narrow": True})
         self.assertEqual((status, body["code"]), (409, "duplicate_account"))
         self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], ["all"])               # a duplicate's key is not touched
+
+    # --- Trash (optional right asset.delete)
+    def test_trash_with_the_owners_key_and_restore_on_undo(self):
+        FakeImmich.keys["tok-sam-key"]["perms"] = NARROWED
+        app = self.app()
+        app.login("tok-alex-key", also=("tok-sam-key",))
+        _, f = app.get_json("/api/filters")
+        self.assertEqual(f["caps"]["trash"], [U2])                    # only Sam's key may use the trash
+        app.get_json("/api/images?path=" + "/lib/Sam")
+        FakeImmich.calls.clear()
+        status, r = app.post_json("/api/trash", {"id": A2, "uid": U2, "path": "/lib/Sam"})
+        self.assertEqual((status, r["ok"], r["uid"], r["old"]), (200, True, U2, 3))
+        self.assertEqual([c for c in FakeImmich.calls if c[0] == "DELETE"], [("DELETE", "/api/assets", "tok-sam-key")])
+        self.assertTrue(FakeImmich.assets[A2]["trashed"])
+        _, imgs = app.get_json("/api/images?path=" + "/lib/Sam")
+        self.assertEqual(imgs["images"], [])                              # gone from the folder at once
+        _, rec = app.get_json("/api/recent")
+        self.assertEqual((rec["recent"][-1]["id"], rec["recent"][-1]["trash"], rec["recent"][-1]["old"]), (A2, True, 3))
+        status, r = app.post_json("/api/restore", {"id": A2, "uid": U2, "path": "/lib/Sam"})
+        self.assertEqual((status, r["ok"]), (200, True))
+        self.assertFalse(FakeImmich.assets[A2]["trashed"])
+        _, imgs = app.get_json("/api/images?path=" + "/lib/Sam")
+        self.assertEqual([x["id"] for x in imgs["images"]], [A2])
+        _, rec = app.get_json("/api/recent")
+        self.assertFalse(any(x.get("trash") for x in rec["recent"]))    # restored: nothing left to undo
+
+    def test_trash_is_refused_without_asset_delete(self):
+        app = self.app()
+        app.login("tok-alex-key", also=())
+        app.get_json("/api/images?path=" + "/lib/Alex")
+        status, r = app.post_json("/api/trash", {"id": A1, "uid": U1, "path": "/lib/Alex"})
+        self.assertEqual((status, r["code"]), (403, "no_trash"))
+        self.assertFalse(FakeImmich.assets[A1].get("trashed"))
+        self.assertFalse([c for c in FakeImmich.calls if c[0] == "DELETE"])
 
     def test_the_owners_key_is_used_for_each_rating(self):
         app = self.app()
@@ -455,7 +505,8 @@ class ImmichTests(unittest.TestCase):
     def test_capabilities_follow_the_accounts_permissions_and_the_version(self):
         b = self.backend()
         full = dict(AL, perms=ALL)
-        self.assertEqual(b.capabilities([full, SA]), {"search": True, "reason": "", "people": True, "albums": True, "tags": True})
+        self.assertEqual(b.capabilities([full, SA]), {"search": True, "reason": "", "people": True, "albums": True, "tags": True, "trash": [U2]})   # SA: rights unknown
+        self.assertEqual(b.capabilities([dict(AL, perms=NARROWED), dict(SA, perms=["all"]), dict(SA, perms=None)])["trash"], [U1, U2, U2])
         part = dict(SA, perms=[p for p in ALL if p not in ("person.read", "tag.read")])
         c = b.capabilities([full, part])
         self.assertEqual((c["search"], c["people"], c["albums"], c["tags"]), (True, False, True, False))
