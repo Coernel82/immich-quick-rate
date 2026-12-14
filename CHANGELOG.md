@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-14
+
+### Fixed
+- The release `v1.9.0` was published before the changes of 1.6.5 to 1.9.0 were merged into `main`, so its tag holds the code of 1.6.4
+  and installs as 1.6.4. This release holds the intended code (the same as described for 1.9.0); use it instead of `v1.9.0`.
+
 ## [1.9.0] - 2026-12-14
 
 ### Added
@@ -218,7 +224,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...v1.7.1
