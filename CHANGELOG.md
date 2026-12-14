@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-14
+
+### Changed
+- Phone: the strip of neighbours below the photo shows where the photo on the screen stands in the row. Between the previous and the
+  next photo there is now a small gap with an arrow pointing up to the big photo; before, the two halves of the strip ran into each
+  other and looked like one unbroken row. The desktop is unchanged, there the photo itself stands between the two grids.
+
 ## [1.10.0] - 2026-12-14
 
 ### Changed
@@ -232,7 +239,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...v1.9.0

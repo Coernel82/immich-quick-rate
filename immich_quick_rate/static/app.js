@@ -184,6 +184,7 @@ function render() {
     $('vbadge').textContent = ''; $('frame').classList.remove('dim');
   }
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!c && c.rating === +k.dataset.r));
+  $('here').hidden = !c;            // phone: the marker in the strip stands for the photo on the screen, so none without one
   trashButton(); favButton();
   if (!PHONE.matches) applyLayout(arOf(c));
   if (!cmpSync(c)) { sides(); preload(); }          // the group replaces the neighbours and their preloading

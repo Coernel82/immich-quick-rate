@@ -503,6 +503,10 @@ def main():
             mp.wait_for_selector("#dname:not(:empty)")
             until(mp, "document.getElementById('image').complete && document.getElementById('image').naturalWidth > 0")
             assert mp.locator("#left .th").count() == 3 and mp.locator("#right .th").count() == 3
+            # the gap between -1 and +1 marks the place of the photo on the screen (desktop: no marker, the photo stands between the grids)
+            assert mp.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(), h = r('here');"
+                               " return h.width > 0 && r('left').right <= h.left + 0.5 && h.right <= r('right').left + 0.5; }")
+            assert page.evaluate("() => getComputedStyle(document.getElementById('here')).display") == "none"
             mp.screenshot(path=os.path.join(a.shots, "screenshot-mobile.png"))
 
             # --- Immich's size can be wrong: the loaded picture corrects the layout once, and the correction is remembered

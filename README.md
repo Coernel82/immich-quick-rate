@@ -40,7 +40,8 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - One photo as large as possible in the middle; on a desktop the photo column is as wide as the current photo needs (a portrait phone
   photo gets a narrow one) and the rest of the window width is filled with as many neighbour thumbnails as fit (several columns and
   rows per side, in reading order: the nearest previous photo sits right next to the big one on the left, the nearest following one
-  on the right; the number adapts to the window size and to the shape of the photo). On a phone a strip of three per side.
+  on the right; the number adapts to the window size and to the shape of the photo). On a phone a strip of three per side below the
+  photo, with a small arrow in the gap between them where the photo on the screen stands in the row.
   Click a neighbour to jump there.
   At the start or end of a folder the neighbours continue into the previous / next folder (marked with the folder name),
   so single-photo day folders still show their surroundings; with a filter the non-matching neighbours are dimmed.
