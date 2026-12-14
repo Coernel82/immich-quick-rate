@@ -5,6 +5,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-14
+
+### Changed
+- The trash button no longer waits for Immich: the photo leaves the screen at once and you go on with the next one, also on a slow
+  connection. The call to Immich runs in the background queue, in order with ratings. Before, the whole screen was locked until Immich answered.
+- The heart goes through the same queue (it was sent on its own, without protection against closing the page and not in order with trash).
+- Undo of a trash that Immich has not been told about yet takes the order back from the queue; no round trip to Immich is needed.
+
+### Added
+- Status icon in the header (turning arrows, with the number of open changes) while something is not saved yet. It appears after half a
+  second, so a quick connection shows nothing. It turns red if saving failed. The browser already warned before closing or reloading
+  with unsaved changes; now it is visible why, and it covers the trash and the heart too.
+- The help explains the icon.
+
+### Fixed
+- Reloading a folder (or loading a compare group) while a trash order was still waiting in the queue could show the photo again.
+
 ## [1.6.5] - 2026-12-14
 
 ### Added
@@ -176,7 +193,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...v1.7.0
 [1.6.5]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...v1.6.5
 [1.6.4]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.3...v1.6.4
 [1.6.3]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.2...v1.6.3

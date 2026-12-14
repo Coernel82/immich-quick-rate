@@ -63,8 +63,10 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - **Everybody signs in with their own Immich API key** (the login page explains how to create it); nobody can see or rate more
   than their key allows. Several accounts can be added to one session (for example you and your partner): the selector decides
   whose photos you see; a folder containing photos of both shows them mixed by capture time.
-- Saving happens in the background in order; if Immich is unreachable a banner offers "Try again" and unsaved ratings
-  survive a reload.
+- Saving happens in the background in order (ratings, hearts and the trash): the screen never waits for Immich, you rate or trash the
+  next photo at once. While something is still on its way, turning arrows appear in the header (after half a second, so a quick
+  connection shows nothing; the number is the open changes) and the browser warns before you close or reload the page: wait until the
+  icon is gone. If Immich is unreachable, a red bar offers "Try again" or "Discard" and unsaved changes survive a reload.
 - Protocol of every rating in `ratings.csv`.
 - Sessions on the server (the key never reaches the browser), English and German interface.
 
@@ -170,7 +172,8 @@ only duplicates. The trash button skips that step: the photo goes straight to Im
   the screen while it has tiles left to do or photos rated before that you may still want to change.
 - Without the right `asset.delete` the button is greyed out. Hover over it (or tap it, or press `Del` / `X`) to see why. The app reads
   the rights of a key when you sign in, so after adding the right in Immich, sign in again.
-- `U` (undo) takes the photo out of the trash again and jumps to it, also after a reload.
+- The photo leaves the screen at once, Immich is told in the background (see above). `U` (undo) takes it out of the trash again and
+  jumps to it, also after a reload; if Immich has not been told yet, the order is simply taken back.
 - Nothing is deleted for good: Immich empties its trash after its own delay (default 30 days, *Administration → Settings → Trash*).
 - The button appears only if a signed-in key has `asset.delete`; it is greyed out for photos of an account whose key lacks it.
 

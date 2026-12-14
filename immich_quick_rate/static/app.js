@@ -7,7 +7,7 @@ const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
   i: 0,
   undo: [],            // {id,uid,path,old,new}
-  queue: [],           // pending saves {id,uid,path,rating,old}
+  queue: [],           // pending saves, strictly in order: {id,uid,path,rating,old} (a rating), {op:'trash'|'fav',id,uid,path[,favorite,old]}
   error: null,         // {text, code}
   locked: false,       // folder switch running: ignore keys
   progress: {today: null, rated: null, total: null},
@@ -354,8 +354,18 @@ function lookAhead() {
 }
 
 // ---------------------------------------------------------------- loading
+// What Immich does not know yet (the queue) beats what it answers: ratings, hearts, and photos on their way to the trash
+const queuedTrash = id => S.queue.some(q => q.op === 'trash' && q.id === id);
+function overlayItem(x, q) {
+  if (q.op === 'fav') { if (q.favorite) x.fav = true; else delete x.fav; }
+  else if (!q.op) x.rating = q.rating;
+}
 function overlayQueue(f) {
-  for (const q of S.queue) if (q.path === f.path) { const x = f.images.find(b => b.id === q.id); if (x) x.rating = q.rating; }
+  for (const q of S.queue) if (q.path === f.path) { const x = f.images.find(b => b.id === q.id); if (x) overlayItem(x, q); }
+  if (S.queue.some(q => q.op === 'trash')) {
+    f.images = f.images.filter(b => !queuedTrash(b.id));
+    if (f.first_open != null) { const k = f.images.findIndex(isTarget); f.first_open = k >= 0 ? k : null; }
+  }
 }
 async function loadFolder(path, target, fresh) {
   const j = await api('/api/images?path=' + encodeURIComponent(path) + (fresh === false ? '&fresh=0' : ''));
@@ -554,14 +564,10 @@ async function trash() {
   if (!canTrash(x)) { toast(trashOffText(), true, 5000); return; }
   const path = inCmp ? x.path : S.folder.path;
   stopVideo();
-  S.locked = true;
-  let r;
-  try { r = await post('/api/trash', {id: x.id, uid: x.uid, path}); }
-  catch (e) { toast(t('trash_failed', {msg: e.message}), true, 4000); return; }
-  finally { S.locked = false; }
-  setProgress(r); renderProgress();
-  S.undo.push({trash: true, id: x.id, uid: r.uid || x.uid, path, old: x.rating == null ? null : x.rating, name: x.name});
+  // The photo leaves the screen at once; Immich is told in the background (queue, in order, with the status icon in the header)
+  S.undo.push({trash: true, id: x.id, uid: x.uid, path, old: x.rating == null ? null : x.rating, name: x.name});
   if (S.undo.length > 200) S.undo.shift();
+  enqueue({op: 'trash', id: x.id, uid: x.uid, path});
   const wasRef = inCmp && x.id === S.cmp.ref;
   const tile = forget(x.id);
   toast(t('trashed_toast', {name: x.name}), false, 1800);
@@ -597,8 +603,16 @@ function cmpAfterTrash(from, wasRef) {
 async function untrash(u) {
   S.locked = true;
   try {
-    const r = await post('/api/restore', {id: u.id, uid: u.uid, path: u.path});
-    setProgress(r); renderProgress();
+    let q = S.queue.find(z => z.op === 'trash' && z.id === u.id);
+    if (q && q === inflight) { for (let n = 0; inflight === q && n < 300; n++) await sleep(100); q = S.queue.find(z => z.op === 'trash' && z.id === u.id); }
+    if (q && q === inflight) throw new Error(t('sync_busy'));
+    if (q) {                                           // Immich has not been told yet: just take the order back
+      S.queue.splice(S.queue.indexOf(q), 1); remember(QUEUE_KEY, S.queue);
+      S.error = null; showBanner(); pump();
+    } else {
+      const r = await post('/api/restore', {id: u.id, uid: u.uid, path: u.path});
+      setProgress(r); renderProgress();
+    }
     S.cmp.cache.clear(); S.cmp.ref = null; S.ahead = null; S.list = null;
     await loadFolder(u.path, u.id, true);
     toast(t('trash_undone', {name: u.name || ''}));
@@ -613,21 +627,13 @@ function favButton() {
 function favEverywhere(id, on) {
   for (const y of cmpEveryCopy()) if (y.id === id) y.fav = on;
 }
-async function setFav(x, on, undoing) {
+function setFav(x, on, undoing) {
   const before = !!x.fav;
   favEverywhere(x.id, on);
   if (S.cmp.view) cmpDraw(); else render();
-  try {
-    await post('/api/favorite', {id: x.id, uid: x.uid, path: x.path, favorite: on});
-    toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
-  } catch (e) {
-    favEverywhere(x.id, before);
-    if (S.cmp.view) cmpDraw(); else render();
-    toast(t('fav_failed', {msg: e.message}), true, 4000);
-    if (undoing) S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: x.old});
-    return;
-  }
   if (!undoing) { S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: before}); if (S.undo.length > 200) S.undo.shift(); }
+  enqueue({op: 'fav', id: x.id, uid: x.uid, path: x.path, favorite: on, old: before});
+  toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
 }
 function toggleFav() {
   if (S.locked || !S.folder) return;
@@ -742,6 +748,7 @@ function cmpSync(c) {
 async function fetchSimilar(c, path) {   // the answer is cached whatever happens to the view (a late answer must never be shown for another photo, see cmpOpen)
   const gen = S.gen;
   const r = await api('/api/similar?id=' + encodeURIComponent(c.id) + '&path=' + encodeURIComponent(path) + (c.uid ? '&u=' + encodeURIComponent(c.uid) : ''));
+  if (S.queue.some(q => q.op === 'trash')) r.images = r.images.filter(x => !queuedTrash(x.id));
   if (gen === S.gen) {
     const cache = S.cmp.cache;
     cache.delete(r.ref); cache.set(r.ref, r);
@@ -776,7 +783,7 @@ function cmpShow(r) {
   }
   m.skip = null;
   m.loading = false; m.items = r.images;
-  for (const q of S.queue) for (const x of m.items) if (x.id === q.id) x.rating = q.rating;       // ratings not saved yet beat what the server knew
+  for (const q of S.queue) for (const x of m.items) if (x.id === q.id) overlayItem(x, q);       // changes not saved yet beat what the server knew
   m.source = r.source; m.window = r.window; m.gap = r.gap; m.fallback = r.fallback;
   m.active = Math.max(0, m.items.findIndex(x => x.id === m.ref));
   cmpDraw();
@@ -919,18 +926,27 @@ $('btnCompare').onclick = () => cmpToggle();
 $('btnCompare').classList.toggle('on', S.cmp.on); $('btnCompare').setAttribute('aria-pressed', String(S.cmp.on));
 
 // ---------------------------------------------------------------- saving in the background (one queue, strictly in order)
-let running = false, retryTimer = null;
-function enqueue(q) { S.queue.push(q); remember(QUEUE_KEY, S.queue); pump(); }
+let running = false, retryTimer = null, inflight = null;
+function enqueue(q) { S.queue.push(q); remember(QUEUE_KEY, S.queue); syncUpdate(); pump(); }
+function send(q) {
+  if (q.op === 'trash') return post('/api/trash', {id: q.id, uid: q.uid, path: q.path});
+  if (q.op === 'fav') return post('/api/favorite', {id: q.id, uid: q.uid, path: q.path, favorite: q.favorite});
+  return post('/api/rate', {id: q.id, uid: q.uid, path: q.path, rating: q.rating, old: q.old});
+}
 async function pump() {
   if (running) return;
   running = true; clearTimeout(retryTimer);
   try {
     while (S.queue.length) {
       const q = S.queue[0];
+      inflight = q;
       try {
-        const r = await post('/api/rate', {id: q.id, uid: q.uid, path: q.path, rating: q.rating, old: q.old});
+        const r = await send(q);
         S.queue.shift(); remember(QUEUE_KEY, S.queue);
-        if (r.today != null) { if (r.total != null || r.matching != null) setProgress(r); else S.progress.today = r.today; }
+        if (q.op === 'trash') {
+          setProgress(r);
+          const u = S.undo.find(z => z.trash && z.id === q.id && !z.uid); if (u && r.uid) u.uid = r.uid;
+        } else if (!q.op && r.today != null) { if (r.total != null || r.matching != null) setProgress(r); else S.progress.today = r.today; }
         S.error = null; showBanner(); renderProgress();
       } catch (e) {
         S.error = {text: e.message, code: e.code};
@@ -939,10 +955,24 @@ async function pump() {
         break;
       }
     }
-  } finally { running = false; }
+  } finally { running = false; inflight = null; }
+}
+// Status icon in the header while something is not saved yet (shown after half a second, so a quick connection shows nothing)
+let syncTimer = null;
+function syncUpdate() {
+  const el = $('sync'), n = S.queue.length;
+  if (!n) { clearTimeout(syncTimer); syncTimer = null; el.hidden = true; return; }
+  $('syncN').textContent = n > 1 ? n : '';
+  const tip = t(S.error ? 'sync_failed' : 'sync_tip', {n});
+  el.title = tip; el.setAttribute('aria-label', tip);
+  el.classList.toggle('err', !!S.error);
+  if (S.error) { clearTimeout(syncTimer); syncTimer = null; el.hidden = false; return; }
+  if (!el.hidden || syncTimer) return;
+  syncTimer = setTimeout(() => { syncTimer = null; if (S.queue.length) el.hidden = false; }, 500);
 }
 function showBanner() {
   const b = $('banner');
+  syncUpdate();
   if (!S.error) { b.hidden = true; return; }
   b.hidden = false;
   $('bannerText').textContent = t('save_failed', {n: S.queue.length, msg: S.error.text});
@@ -950,7 +980,12 @@ function showBanner() {
 $('btnRetry').onclick = () => pump();
 $('btnDiscard').onclick = () => {
   const q = S.queue.shift(); remember(QUEUE_KEY, S.queue);
-  if (q && S.folder && S.folder.path === q.path) { const x = S.folder.images.find(b => b.id === q.id); if (x) apply(x, q.old, x.rating); render(); }
+  if (q && q.op === 'trash') {                    // Immich never got it: the photo is still there, show it again
+    S.undo = S.undo.filter(z => !(z.trash && z.id === q.id));
+    S.cmp.cache.clear(); S.cmp.ref = null; S.ahead = null;
+    loadFolder(q.path, q.id, true).catch(() => {});
+  } else if (q && q.op === 'fav') { favEverywhere(q.id, !!q.old); if (S.cmp.view) cmpDraw(); else render(); }
+  else if (q && S.folder && S.folder.path === q.path) { const x = S.folder.images.find(b => b.id === q.id); if (x) apply(x, q.old, x.rating); render(); }
   S.error = null; showBanner(); pump();
 };
 addEventListener('beforeunload', e => { if (S.queue.length) { e.preventDefault(); e.returnValue = ''; } });
@@ -1515,6 +1550,7 @@ async function start() {
     const st = await api('/api/status');
     if (!st.immich) { fatal(st.error || t('immich_unreachable'), start); return; }
     S.queue = remember(QUEUE_KEY) || [];
+    syncUpdate();
     await loadUsers();
     try {                              // the sign-in page reduced the key's rights (or tried to): say so once
       const note = sessionStorage.getItem('iqr_note'); sessionStorage.removeItem('iqr_note');

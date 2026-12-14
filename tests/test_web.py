@@ -32,6 +32,17 @@ class LoginTests(unittest.TestCase):
         self.assertIn(('id="appVersion">Immich Quick Rate v%s<' % __version__).encode(), raw)
         self.assertNotIn(b"{{", raw)
 
+    def test_the_page_has_the_sync_icon_and_the_help_explains_it(self):
+        self.app.login()
+        r, raw = self.app.request("GET", "/")
+        self.assertEqual(r.status, 200)
+        self.assertIn(b'id="sync"', raw)
+        self.assertIn(b'data-i18n="h_sync"', raw)
+        from immich_quick_rate.i18n import STRINGS
+        for lang, strings in STRINGS.items():
+            for key in ("sync_tip", "sync_failed", "sync_busy", "h_sync"):
+                self.assertIn(key, strings, f"{key} missing in {lang}")
+
     def test_login_page_and_static_are_public(self):
         r, raw = self.app.request("GET", "/login", cookie=False)
         self.assertEqual(r.status, 200)

@@ -53,7 +53,7 @@ Rechte zum Herunterladen oder Verwalten sind nicht nötig, endgültig gelöscht 
 Duplikate mit 1 oder 2 Sternen als „später löschen“ zu markieren hat einen Haken: Werkzeuge, die aus Ihren Bewertungen lernen (z. B. ein
 Auto-Bewerter, der jede Handbewertung als Trainingsbeispiel nimmt, „abgelehnt“ als 1 Stern), lernen dann aus bloßen Duplikaten. Der
 Papierkorb-Knopf (links neben den Sternen, `Entf` oder `X`) legt das Foto direkt in Immichs Papierkorb, wo solche Werkzeuge es nicht mehr
-sehen. `U` holt es zurück (auch nach dem Neuladen). Im Vergleichsmodus wirkt er auf die aktive Kachel, die Gruppe bleibt stehen. Endgültig
+sehen. Es verschwindet sofort vom Bildschirm, Immich erfährt es im Hintergrund. `U` holt es zurück (auch nach dem Neuladen; wusste Immich noch nichts davon, wird der Auftrag einfach zurückgenommen). Im Vergleichsmodus wirkt er auf die aktive Kachel, die Gruppe bleibt stehen. Endgültig
 löscht erst Immich, nach seiner eigenen Frist (Standard 30 Tage).
 
 **Sterne ab** (Menü, merkt sich der Browser) blendet die niedrigeren Bewertungsknöpfe aus: ab 2 ohne 1 Stern, ab 3 ohne 1 und 2 Sterne,
@@ -67,6 +67,10 @@ eigenen Fenster ohne Browserleiste. Auf dem iPhone hat die installierte App eige
 `1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `H` Favorit (Herz) an/aus · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
+Gespeichert wird im Hintergrund und der Reihe nach (Sterne, Herz, Papierkorb): Der Bildschirm wartet nie auf Immich, das nächste Foto ist sofort dran.
+Solange noch etwas unterwegs ist, erscheinen drehende Pfeile in der Kopfzeile (nach einer halben Sekunde, bei schneller Verbindung also gar nicht; die Zahl sind die offenen
+Änderungen), und der Browser warnt vor dem Schließen oder Neuladen: warten, bis das Symbol weg ist. Ist Immich nicht erreichbar, bietet eine rote Leiste „Erneut versuchen“ oder
+„Verwerfen“ an, ungespeicherte Änderungen überstehen ein Neuladen.
 Am Desktop ist die Fotospalte so breit, wie das aktuelle Foto sie braucht (ein Hochformat-Handyfoto bekommt eine schmale), und so viele Nachbar-Vorschaubilder wie passen füllen die übrige Fensterbreite links und rechts (mehrere Spalten und Zeilen, in Leserichtung: das vorherige Foto direkt links neben dem großen, das nächste direkt rechts; die Anzahl passt sich Fenstergröße und Foto-Format an), am Handy sind es drei pro Seite. Am Anfang/Ende eines Ordners zeigen die Nachbarfotos den vorigen/nächsten Ordner (mit Ordnernamen), auch bei Ein-Foto-Ordnern;
 unter einem Filter erscheinen nicht passende Nachbarn abgedimmt. Die Oberfläche folgt dem System (dunkel/hell), umschaltbar im Menü. Mehrere Konten: über das Menü („Weiteres Konto hinzufügen“) lassen sich weitere Immich-Konten (jeweils mit eigenem Schlüssel) in dieselbe
 Sitzung aufnehmen; oben wählt man, wessen Fotos drankommen (Bewerten geht in Immich nur für eigene Fotos, geschrieben wird mit dem Schlüssel des Besitzers).
