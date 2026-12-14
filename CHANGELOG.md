@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-14
+
 ### Changed
 - The trash button is always shown. Without the right `asset.delete` in the API key it is greyed out and says why: on hover, in a
   message when tapped (tablets and phones have no hover) and when `Del` / `X` is pressed. Before, it was hidden without a word.
@@ -169,7 +171,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.3...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...HEAD
+[1.6.4]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.3...v1.6.4
 [1.6.3]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.2...v1.6.3
 [1.6.2]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.0...v1.6.1
