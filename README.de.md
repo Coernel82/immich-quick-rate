@@ -29,7 +29,7 @@ Jede Person legt ihren Schlüssel auf einem von zwei Wegen an:
 
 - **Einfach:** In Immich „Alle auswählen“ anklicken (der Schlüssel bekommt `all`). Auf der Anmeldeseite den Haken bei *Nicht benötigte Rechte
   entziehen* gesetzt lassen: Direkt nach der Anmeldung verkleinert Quick Rate den Schlüssel auf genau die Berechtigungen unten
-  (`PUT /api-keys/{id}`, mit dem Schlüssel selbst; er bleibt derselbe, kann aber nie wieder erweitert werden – für andere Programme
+  (`PUT /api-keys/{id}`, mit dem Schlüssel selbst; er bleibt derselbe und kann sich nicht selbst wieder erweitern; Rechte lassen sich in Immich durch Bearbeiten des Schlüssels wieder hinzufügen – für andere Programme
   also einen eigenen Schlüssel anlegen).
 - **Manuell** (wenn Sie der App nicht trauen): genau die Berechtigungen unten anhaken und den Haken herausnehmen. Die App ändert den
   Schlüssel dann nie.
@@ -43,8 +43,8 @@ bei der Anmeldung und nennt fehlende beim Namen.
 <!-- permissions:end -->
 
 **Optional:** `asset.delete` für den Papierkorb-Knopf. Ohne dieses Recht arbeitet die App wie bisher, nur ohne Papierkorb. Ein Schlüssel
-mit `all` behält es beim Verkleinern. Ein von einer älteren Version verkleinerter Schlüssel hat es nicht und lässt sich nicht mehr
-erweitern: für den Papierkorb einen neuen Schlüssel anlegen.
+mit `all` behält es beim Verkleinern. Einem von einer älteren Version verkleinerten Schlüssel fehlt es: den Schlüssel in Immich
+bearbeiten und `asset.delete` anhaken.
 
 Rechte zum Herunterladen oder Verwalten sind nicht nötig, endgültig gelöscht wird nie (nur in Immichs Papierkorb). Den Schlüssel kann man in Immich jederzeit widerrufen.
 

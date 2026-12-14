@@ -128,7 +128,7 @@ Every user creates their own key, in one of two ways:
 
 - **Easy:** tick Immich's *Select all* (the key gets the permission `all`). Leave *Remove the rights the app does not need* ticked on
   the sign-in page: right after sign-in Quick Rate reduces the key to exactly the permissions below (`PUT /api-keys/{id}`, made with
-  the key itself; the key stays the same, but it can never be widened again, so use another key for other programs).
+  the key itself; the key stays the same and cannot widen itself again, you can add rights back by editing the key in Immich).
 - **Manual** (if you do not trust the app): tick exactly the permissions below and untick that box. The app then never changes the key.
 
 The app only touches a key that has `all`, and only if the box is ticked. If Immich refuses, you are still signed in and are told.
@@ -151,7 +151,7 @@ The login page shows the same list; the app checks it at sign-in and names missi
 
 **Optional:** `asset.delete` for the [trash button](#trash) (DELETE /assets with `force: false`, POST /trash/restore/assets). Without it
 the app works as before and shows no trash button. A key with `all` keeps it when the app reduces the key. A key reduced by an older
-version lacks it and can never be widened again: create a new key for the trash.
+version lacks it: edit the key in Immich and tick `asset.delete`.
 
 No download, upload or admin permission is needed, and the app never deletes for good (only to Immich's trash). The key can be revoked in
 Immich at any time (*Account settings → API keys*). If Immich's endpoint `GET /api-keys/me` is not available, the app accepts
