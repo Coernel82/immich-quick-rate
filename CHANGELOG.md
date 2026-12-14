@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
 ### Added
 - Favorite heart: button in the rating bar and key `H` set or clear Immich's favorite (`isFavorite`) on the photo or the active
   compare tile; shown next to the file name and in the compare captions. `U` undoes it. No new permission (`asset.update`).
@@ -124,7 +126,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...v1.3.0
