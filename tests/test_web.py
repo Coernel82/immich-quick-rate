@@ -37,6 +37,8 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b'id="boot"', raw)
         self.assertNotIn(b"{{", raw)
+        from immich_quick_rate import __version__
+        self.assertIn(('id="appVersion">Immich Quick Rate v%s<' % __version__).encode(), raw)
         self.assertIn("script-src 'self'", r.getheader("Content-Security-Policy"))
         r, _ = self.app.request("GET", "/static/app.js", cookie=False)
         self.assertEqual(r.status, 200)
