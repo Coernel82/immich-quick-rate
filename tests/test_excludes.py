@@ -3,7 +3,24 @@ import unittest
 from urllib.parse import quote
 
 from immich_quick_rate import filters as flt
+from immich_quick_rate.demo import ALEX, DemoBackend
 from tests.helpers import RunningApp
+
+BEACH = "/photos/alex/2019/2019-07-xx Beach holiday"
+EVE = "/photos/alex/2019/2019-12-31 New Year's Eve"
+
+
+class StackedDemo(DemoBackend):
+    """Alex has three non-primary stack members: a rated and an unrated one in the beach folder, an unrated one in another folder."""
+
+    def non_primary(self, acct):
+        if self._uid(acct) != ALEX:
+            return {}
+        beach = sorted((a for a in self.assets.values() if a["originalPath"].startswith(BEACH + "/") and a["type"] == "IMAGE"),
+                       key=lambda a: a["originalPath"])
+        picked = [next(a for a in beach if a["exifInfo"]["rating"] is not None), next(a for a in beach if a["exifInfo"]["rating"] is None),
+                  next(a for a in self.assets.values() if a["originalPath"].startswith(EVE + "/") and a["type"] == "IMAGE")]
+        return {a["id"]: (a["originalPath"].rsplit("/", 1)[0], a["exifInfo"]["rating"]) for a in picked}
 
 
 class PatternTests(unittest.TestCase):
@@ -65,6 +82,38 @@ class ExcludeApiTests(unittest.TestCase):
         _, c1 = self.app.post_json("/api/count", {"filters": {"exclude": [self.term]}})
         self.assertLess(c1["hits"], c0["hits"])
 
+
+class StackTests(unittest.TestCase):
+    def test_excluding_a_folder_takes_off_exactly_its_shown_photos(self):
+        app = RunningApp(backend=StackedDemo())
+        self.addCleanup(app.close)
+        self.assertEqual(app.login("demo-alex", also=())[0].status, 200)
+        shown = app.get_json("/api/images?path=" + quote(BEACH, safe=""))[1]["images"]        # the non-primary members are hidden
+        _, p0 = app.get_json("/api/progress")
+        app.post_json("/api/filters", {"filters": {"exclude": ["Beach holiday"]}})
+        _, p1 = app.get_json("/api/progress")
+        self.assertEqual(p0["total"] - p1["total"], len(shown))
+        self.assertEqual(p0["rated"] - p1["rated"], sum(1 for x in shown if x["rating"] is not None))
+
+    def test_search_gates_are_removed_after_use(self):
+        app = RunningApp()
+        self.addCleanup(app.close)
+        self.assertEqual(app.login("demo-alex", also=())[0].status, 200)
+        for name in ("a", "b", "c"):
+            self.assertEqual(app.post_json("/api/count", {"filters": {"name": name}})[0], 200)
+        self.assertEqual(app.handler.app.building, {})
+
+    def test_rating_a_video_outside_the_cache_leaves_the_photo_numbers_alone(self):
+        app = RunningApp()
+        self.addCleanup(app.close)
+        self.assertEqual(app.login("demo-alex", also=())[0].status, 200)
+        _, p0 = app.get_json("/api/progress")                                # photos only (the default)
+        video = next(a for a in app.handler.app.b.assets.values()
+                     if a["type"] == "VIDEO" and a["ownerId"] == ALEX and a["exifInfo"]["rating"] is None)
+        folder = video["originalPath"].rsplit("/", 1)[0]                    # not opened: the app does not know it is a video
+        status, p1 = app.post_json("/api/rate", {"id": video["id"], "uid": ALEX, "path": folder, "rating": 3})
+        self.assertEqual(status, 200)
+        self.assertEqual((p1["total"], p1["rated"]), (p0["total"], p0["rated"]))
 
 if __name__ == "__main__":
     unittest.main()

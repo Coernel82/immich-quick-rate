@@ -1,6 +1,5 @@
 """Filters: validation, translation into Immich's search filter, and the app logic around them (demo backend)."""
 import json
-import os
 import unittest
 from urllib.parse import quote
 

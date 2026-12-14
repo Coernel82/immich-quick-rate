@@ -476,6 +476,8 @@ function feedback(n) {
   pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go');
   toast('<span class="stars">' + '★'.repeat(n) + '</span>' + esc(t('rated_toast', {what: starsLabel(n)})), false, 1300, true);
 }
+// Photos this page has counted in "today" (the server's number, corrected after every save): removing such a rating takes it off at once
+let todayIds = {day: new Date().toDateString(), ids: new Set()};
 function apply(c, n, old) {
   c.rating = n;
   const p = S.progress;
@@ -483,7 +485,12 @@ function apply(c, n, old) {
   if (p.rated != null) p.rated += d;
   if (p.mode === 'filtered' && p.matching != null && c.m !== false && S.filters)
     p.matching += (statusOk(S.filters.status, n) ? 1 : 0) - (statusOk(S.filters.status, old) ? 1 : 0);
-  if (p.today != null && old == null && d) p.today += d;
+  if (p.today == null) return;
+  const day = new Date().toDateString();
+  if (todayIds.day !== day) todayIds = {day, ids: new Set()};
+  const counted = todayIds.ids.has(c.id);
+  if (n != null && old == null && !counted) { p.today++; todayIds.ids.add(c.id); }
+  else if (n == null && counted) { p.today--; todayIds.ids.delete(c.id); }
 }
 async function undo() {
   if (S.locked) return;

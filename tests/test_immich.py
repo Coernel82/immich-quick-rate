@@ -22,6 +22,7 @@ class FakeImmich(BaseHTTPRequestHandler):
     smart = []         # bodies of /search/smart requests
     ranges = []
     hits = 5
+    stacks = []        # answer of GET /stacks
     refuse_narrow = False
     version = {"major": 3, "minor": 4, "patch": 2}
     protocol_version = "HTTP/1.1"
@@ -88,7 +89,7 @@ class FakeImmich(BaseHTTPRequestHandler):
                 a["trashed"] = trashed
             return self.reply(204, {}) if trashed else self.reply(200, {"count": len(body["ids"])})
         if u.path == "/api/stacks":
-            return need("stack.read") and self.reply(200, [])
+            return need("stack.read") and self.reply(200, FakeImmich.stacks)
         if u.path.startswith("/api/assets/") and method == "PUT":
             if not need("asset.update"):
                 return
@@ -210,6 +211,7 @@ class ImmichTests(unittest.TestCase):
         FakeImmich.smart = []
         FakeImmich.ranges = []
         FakeImmich.hits = 5
+        FakeImmich.stacks = []
         FakeImmich.refuse_narrow = False
         FakeImmich.version = {"major": 3, "minor": 4, "patch": 2}
 
@@ -434,6 +436,23 @@ class ImmichTests(unittest.TestCase):
         r, raw = app.request("GET", f"/api/video/{A1}?u={U2}")                # someone else's video through the wrong account: refused
         self.assertEqual(r.status, 400)
         self.assertNotIn(b"tok-", raw)
+
+    def test_stack_members_come_with_folder_and_rating(self):
+        def member(n, owner=U1, kind="IMAGE", rating=None):
+            return {"id": f"b{n:07d}-0000-4000-8000-000000000000", "ownerId": owner, "type": kind,
+                    "originalPath": f"/lib/s/{n}.jpg", "exifInfo": {"rating": rating}}
+        FakeImmich.stacks = [{"id": "st1", "primaryAssetId": member(1)["id"],
+                              "assets": [member(1), member(2, rating=4), member(3, rating=0), member(4, owner=U2), member(5, kind="VIDEO")]}]
+        self.assertEqual(self.backend().non_primary(AL), {member(2)["id"]: ("/lib/s", 4), member(3)["id"]: ("/lib/s", None)})
+
+    def test_a_rating_of_0_counts_as_unrated(self):
+        # Immich before v3 accepted 0 (= no stars); v3 refuses it and reads an EXIF rating of 0 as none
+        FakeImmich.assets[A1]["rating"] = 0
+        app = self.app()
+        app.login("tok-alex-key", also=())
+        _, imgs = app.get_json("/api/images?path=" + "/lib/Alex")
+        self.assertEqual([(x["id"], x["rating"]) for x in imgs["images"]], [(A1, None)])
+        self.assertEqual(imgs["open"], 1)
 
     def test_immich_error_is_passed_on(self):
         app = self.app()

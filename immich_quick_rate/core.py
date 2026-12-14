@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 
 from . import filters as flt
-from .immich import AppError, NO_ACCESS, UUID_RE
+from .immich import AppError, NO_ACCESS, UUID_RE, clean_rating
 
 FOLDER_TTL = 600           # seconds a cached folder listing is trusted when scanning
 FOLDER_FRESH = 90          # ... and when a folder is opened for display
@@ -117,9 +117,9 @@ class App:
         self.user_folders = {}      # uid -> (time, sorted list, set)
         self.folder_cache = {}      # (uid, path) -> (time, [image])
         self.stats = {}             # (uid, types, other uids) -> (time, total, unrated, exact)
-        self.stacks = {}            # uid -> (time, ids)
+        self.stacks = {}            # uid -> (time, {id: (folder, rating)}) non-primary stack members
         self.matches = {}           # (uid, search) -> (time, {folder: {asset id: rating}}, truncated)
-        self.building = {}          # (uid, search) -> Lock: one search at a time per key
+        self.building = {}          # (uid, search) -> [Lock, number of requests using it]: one search at a time per key
         self.options = {}           # (kind, uid, extra) -> (time, items)
         self.similar_cache = {}     # (uid, asset id) -> (time, [(id, folder, local time)]) smart search answers, most similar first
         self.clip_off = {}          # uid -> time of the last failed smart search (the bursts fallback is used meanwhile)
@@ -260,7 +260,7 @@ class App:
     def _non_primary(self, acct):
         uid = acct["id"]
         with self.lock:
-            when, ids = self.stacks.get(uid, (0, set()))
+            when, ids = self.stacks.get(uid, (0, {}))
         if time.time() - when > STACK_TTL:
             try:
                 ids = self.b.non_primary(acct)
@@ -268,7 +268,7 @@ class App:
                 if e.code == "offline":
                     raise
                 log("Could not read stacks:", e.text)     # e.g. stack.read missing -> continue without the filter
-                ids = set()
+                ids = {}
             with self.lock:
                 self.stacks[uid] = (time.time(), ids)
         return ids
@@ -288,7 +288,8 @@ class App:
                 continue
             exif = a.get("exifInfo") or {}
             x = {"id": a["id"], "uid": uid, "name": a.get("originalFileName") or "",
-                 "date": (a.get("localDateTime") or "")[:19], "rating": exif.get("rating"), "size": exif.get("fileSizeInByte")}
+                 "date": (a.get("localDateTime") or "")[:19], "rating": clean_rating(exif.get("rating")),
+                 "size": exif.get("fileSizeInByte")}
             if a.get("isFavorite"):
                 x["fav"] = True       # Immich's favorite (heart)
             ar = aspect_ratio(a, exif)
@@ -442,24 +443,33 @@ class App:
             e = self.matches.get(key)
             if e and time.time() - e[0] <= window:
                 return e[1]
-            gate = self.building.setdefault(key, threading.Lock())
-        with gate:
-            with self.lock:
-                e = self.matches.get(key)
-                if e and time.time() - e[0] <= window:
-                    return e[1]
-            rows, truncated = self.b.search_assets(acct, q)
-            excluded = self._non_primary(acct)
-            out = {}
-            for aid, folder, rating, _kind in rows:
-                if aid not in excluded:
-                    out.setdefault(folder, {})[aid] = rating
-            with self.lock:
-                self.matches[key] = (time.time(), out, truncated)
-                mine = sorted((k for k in self.matches if k[0] == uid), key=lambda k: self.matches[k][0])
-                for old in mine[:max(0, len(mine) - MAX_MATCH_SETS)]:
-                    del self.matches[old]
-            return out
+            gate = self.building.get(key)
+            if gate is None:
+                gate = self.building[key] = [threading.Lock(), 0]
+            gate[1] += 1
+        try:
+            with gate[0]:
+                with self.lock:
+                    e = self.matches.get(key)
+                    if e and time.time() - e[0] <= window:
+                        return e[1]
+                rows, truncated = self.b.search_assets(acct, q)
+                excluded = self._non_primary(acct)
+                out = {}
+                for aid, folder, rating, _kind in rows:
+                    if aid not in excluded:
+                        out.setdefault(folder, {})[aid] = rating
+                with self.lock:
+                    self.matches[key] = (time.time(), out, truncated)
+                    mine = sorted((k for k in self.matches if k[0] == uid), key=lambda k: self.matches[k][0])
+                    for old in mine[:max(0, len(mine) - MAX_MATCH_SETS)]:
+                        del self.matches[old]
+                return out
+        finally:
+            with self.lock:                 # the last one using the gate removes it (one entry per search would pile up otherwise)
+                gate[1] -= 1
+                if not gate[1] and self.building.get(key) is gate:
+                    del self.building[key]
 
     def target_folders(self, ses):
         """{folder: number of photos to work on} for the current criteria and selected accounts."""
@@ -572,8 +582,11 @@ class App:
                 return e[1], e[2], e[3]
         prefixes, exact = self._foreign_prefixes(ses, acct, patterns)
         total, unrated = self.b.count(acct, prefixes, types)
-        k = len(self._non_primary(acct))        # non-primary stack members (unrated) do not count
-        total, unrated = total - k, max(0, unrated - k)
+        # non-primary stack members do not count; those below a subtracted prefix (e.g. an excluded folder) are already out
+        cut = tuple(p.rstrip("/") + "/" for p in prefixes)
+        members = [r for folder, r in self._non_primary(acct).values() if not (folder + "/").startswith(cut)]
+        total = max(0, total - len(members))
+        unrated = max(0, unrated - sum(1 for r in members if r is None))
         with self.lock:
             self.stats[key] = (time.time(), total, unrated, exact)
         return total, unrated, exact
@@ -684,15 +697,13 @@ class App:
                 if k + 1 >= len(candidates) or e.code not in NO_ACCESS:
                     raise
         with self.lock:
-            e = self.folder_cache.get((uid, path))
-            if e:
-                for b in e[1]:
+            cached = self.folder_cache.get((uid, path))
+            if cached:
+                for b in cached[1]:
                     if b["id"] == aid:
                         b["rating"] = rating
-            kind = "VIDEO" if image and image.get("video") else "IMAGE"
-            for key, st in list(self.stats.items()):
-                if key[0] == uid and kind in key[1] and (old is None) != (rating is None):
-                    self.stats[key] = (st[0], st[1], st[2] - 1 if rating is not None else st[2] + 1, st[3])
+            self._adjust_stats(uid, image, lambda st: (st[0], st[1], st[2] - 1 if rating is not None else st[2] + 1, st[3]),
+                               (old is None) != (rating is None))
             for (u, _q), m in self.matches.items():
                 if u == uid and aid in m[1].get(path, ()):
                     m[1][path][aid] = rating
@@ -762,10 +773,7 @@ class App:
             e = self.folder_cache.get((uid, path))
             if e:
                 self.folder_cache[(uid, path)] = (e[0], [b for b in e[1] if b["id"] != aid])
-            kind = "VIDEO" if image and image.get("video") else "IMAGE"
-            for key, st in list(self.stats.items()):
-                if key[0] == uid and kind in key[1]:
-                    self.stats[key] = (st[0], st[1] - 1, st[2] - (1 if old is None else 0), st[3])
+            self._adjust_stats(uid, image, lambda st: (st[0], st[1] - 1, st[2] - (1 if old is None else 0), st[3]))
             for (u, _q), m in self.matches.items():
                 if u == uid and aid in m[1].get(path, ()):
                     del m[1][path][aid]
@@ -791,6 +799,20 @@ class App:
         out = self.api_progress(ses)
         out.update(ok=True, uid=uid)
         return out
+
+    def _adjust_stats(self, uid, image, change, needed=True):
+        """Keep the cached numbers of the user current after a change of one photo (call with the lock held). If the photo was not in
+        the folder cache, its type is unknown: the user's numbers are counted anew instead of guessing."""
+        if not needed:
+            return
+        if not image:
+            for key in [k for k in self.stats if k[0] == uid]:
+                del self.stats[key]
+            return
+        kind = "VIDEO" if image.get("video") else "IMAGE"
+        for key, st in list(self.stats.items()):
+            if key[0] == uid and kind in key[1]:
+                self.stats[key] = change(st)
 
     def _forget_similar(self, uid):
         """Groups of the compare mode may hold a photo that went to / came back from the trash (call with the lock held)."""

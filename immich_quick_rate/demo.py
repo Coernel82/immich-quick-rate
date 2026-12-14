@@ -320,7 +320,7 @@ class DemoBackend:
         return 206, headers, io.BytesIO(data[start:end + 1])
 
     def non_primary(self, acct):
-        return set()
+        return {}
 
     def count(self, acct, foreign_prefixes=(), types=("IMAGE",)):
         uid = self._uid(acct)

@@ -47,6 +47,12 @@ class AppError(Exception):
         self.extra = extra          # additional JSON fields for the browser (never a key)
 
 
+def clean_rating(v):
+    """A rating as the app uses it: 1-5, -1 (rejected) or None (unrated). Immich before v3 also accepted 0, which means 'no rating'
+    (Immich itself reads an EXIF rating of 0 as none); anything else unexpected counts as unrated, too."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and (v == -1 or 1 <= v <= 5) else None
+
+
 def like_escape(s):
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -247,14 +253,16 @@ class ImmichBackend:
         return r.status, {k: r.headers[k] for k in keep if r.headers.get(k)}, r
 
     def non_primary(self, acct):
-        """Ids of the account's stack members that are not the stack's primary image."""
-        ids, uid = set(), acct["id"]
+        """The account's stack members that are not the stack's primary image: {id: (folder, rating)} (Immich lists them with their
+        path and EXIF data, without trashed or archived ones)."""
+        out, uid = {}, acct["id"]
         for s in self._json(acct, "GET", "/stacks") or []:
             primary = s.get("primaryAssetId")
             for a in s.get("assets") or []:
-                if a.get("id") != primary and a.get("type") == "IMAGE" and a.get("ownerId", uid) == uid:
-                    ids.add(a["id"])
-        return ids
+                if a.get("id") and a["id"] != primary and a.get("type") == "IMAGE" and a.get("ownerId", uid) == uid:
+                    path = a.get("originalPath") or ""
+                    out[a["id"]] = (path.rsplit("/", 1)[0] if "/" in path else "", clean_rating((a.get("exifInfo") or {}).get("rating")))
+        return out
 
     def count(self, acct, foreign_prefixes=(), types=("IMAGE",)):
         """(total, unrated) photos (``types``) of the user (visibility timeline, not trashed). The statistics endpoint
@@ -294,7 +302,7 @@ class ImmichBackend:
                 if a.get("ownerId", uid) != uid or not a.get("id"):
                     continue
                 path = a.get("originalPath") or ""
-                rows.append((a["id"], path.rsplit("/", 1)[0] if "/" in path else "", (a.get("exifInfo") or {}).get("rating"),
+                rows.append((a["id"], path.rsplit("/", 1)[0] if "/" in path else "", clean_rating((a.get("exifInfo") or {}).get("rating")),
                              a.get("type")))
             cursor = page.get("nextCursor")
             if not cursor or not page.get("items"):
