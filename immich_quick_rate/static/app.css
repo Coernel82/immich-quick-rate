@@ -223,18 +223,18 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   color:var(--star-ink);transition:background var(--ease),border-color var(--ease),transform var(--ease)}
 .star b{color:var(--text);font-size:var(--fs-xl);font-weight:600;line-height:1}
 .star .ico{width:22px;height:22px;fill:currentColor;stroke:none}
-.star:hover{border-color:var(--star)}
+@media (hover:hover){.star:hover{border-color:var(--star)}}      /* only with a real pointer: on touch screens :hover sticks after a tap */
 .star.active{background:var(--star);border-color:var(--star);color:var(--on-star)}
 .star.active b{color:var(--on-star)}
 .star:active{transform:scale(.97)}
 .star.pulse{animation:pulse .32s ease-out}
 @keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.07)}100%{transform:scale(1)}}
 .skip{flex:1.5 1 0;display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:transparent;border:1px dashed var(--border-strong);border-radius:var(--r-md);color:var(--muted);transition:color var(--ease),border-color var(--ease)}
-.skip:hover{color:var(--text);border-color:var(--muted)}
+@media (hover:hover){.skip:hover{color:var(--text);border-color:var(--muted)}}
 .ib.sq{flex:0 0 44px;width:44px;height:auto;min-height:52px;border-color:var(--border);background:transparent}
-.ib.sq:hover{background:var(--surface-2)}
+@media (hover:hover){.ib.sq:hover{background:var(--surface-2)}}
 .ib.sq.trash{flex-basis:52px;width:52px;color:var(--danger)}
-.ib.sq.trash:hover{background:var(--danger-bg);border-color:var(--danger-line)}
+@media (hover:hover){.ib.sq.trash:hover{background:var(--danger-bg);border-color:var(--danger-line)}}   /* a tap on trash must not leave it pink */
 .ib.sq.fav{color:var(--muted)}
 .ib.sq.fav.on{color:var(--fav);border-color:var(--fav)}
 .ib.sq.fav.on .ico,.syms dt.pink .ico{fill:currentColor}
@@ -242,11 +242,11 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .meta .name.fav::after{content:" ♥";color:var(--fav)}
 .tcap .hf{color:var(--fav);margin-left:4px}
 .ib.sq.trash:disabled,.ib.sq.trash.off{opacity:.4;cursor:not-allowed;background:transparent}
-.ib.sq.trash.off:hover{background:transparent;border-color:var(--border)}
+@media (hover:hover){.ib.sq.trash.off:hover{background:transparent;border-color:var(--border)}}
 
 /* trash view (special filter): only restoring is possible, so the rating buttons give way to one wide button */
 .restore{flex:3 1 0;display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:var(--accent);border:1px solid var(--accent);border-radius:var(--r-md);color:var(--accent-ink);font-weight:600}
-.restore:hover{filter:brightness(1.08)}
+@media (hover:hover){.restore:hover{filter:brightness(1.08)}}
 .restore .ico{width:22px;height:22px}
 .restore:disabled,.restore.off{opacity:.4;cursor:not-allowed;filter:none}
 .intrash #stars .star,.intrash #btnFav,.intrash #btnClear,.intrash #btnUndo,.intrash #btnTrash,.intrash #btnCompare{display:none}

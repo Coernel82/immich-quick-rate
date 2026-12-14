@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Phone and tablet: after a tap, the trash button (and the other buttons of the rating bar) no longer stay tinted pink / highlighted.
+  The hover colours now apply only to devices with a real pointer; on touch screens the browser kept `:hover` until the next tap elsewhere.
+
 ## [1.11.0] - 2026-12-14
 
 ### Added
