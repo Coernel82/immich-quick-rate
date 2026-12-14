@@ -5,6 +5,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-14
+
+### Fixed
+- Undo after a restart of the app went to the parent folder: a rating of a photo that was not in the folder cache was written to
+  `ratings.csv` without its file name, and the undo list took the last part of the folder for it. The protocol now always holds
+  `folder/name` (`folder/` when the name is unknown). Rows written by older versions stay as they are.
+- Progress numbers with stacks: non-primary stack members were taken off in full, also those in excluded folders (counted twice) and
+  rated ones from the unrated number. Only the members the statistics really counted are taken off now, using their path and rating.
+- A rating of 0 (accepted by Immich before v3, it means "no stars") counts as unrated instead of as a rating.
+- Rating or trashing a video that was not opened yet changed the photo numbers; the numbers are now counted anew in that case.
+- `SESSION_DAYS=1`: an active session was never extended and ended after one day. Short lifetimes are now extended after half of it.
+- A session extended by a video request did not get the new cookie lifetime.
+- `HOST` with an IPv6 address (`::`, `::1`) could not be used; the health check now reaches such an address, too.
+- Undo of the favorite heart: when saving failed, the heart was shown as set whatever its real state.
+- "Today" in the progress did not go down at once when a rating made on the page was removed (`0`, undo).
+- The locks of the filter searches were kept forever (a small memory leak).
+
 ## [1.6.1] - 2026-12-14
 
 ### Fixed
@@ -138,7 +155,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...v1.5.0
