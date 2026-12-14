@@ -45,7 +45,7 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
   At the start or end of a folder the neighbours continue into the previous / next folder (marked with the folder name),
   so single-photo day folders still show their surroundings; with a filter the non-matching neighbours are dimmed.
 - Calm, modern interface in the Immich look: dark and light theme (follows the system, switch in the menu), a compact
-  header with progress, a docked filter panel on a desktop and a bottom sheet on a phone, a `?` overview of all shortcuts.
+  header with progress, a docked filter panel on a desktop and a bottom sheet on a phone, a short help (`?` or menu): buttons, gestures and shortcuts.
 - Rate with `1`-`5` (keyboard, click or tap) and you land on the next unrated photo, then on the next folder with unrated photos.
 - Undo (`U`), remove a rating (`0`), browse (`←` `→` or swipe), skip (`Space`), search for a folder (`O`).
 - **Trash** (button left of the stars, `Del` or `X`): moves the photo to Immich's trash right away, instead of marking it with a low
@@ -250,7 +250,7 @@ Ratings are saved like in the normal view, with the photo's own owner key and fo
 | `Space` | skip: next unrated photo without rating (like the Skip button; not while typing in a field or with a panel / dialog open) |
 | `K` | play / pause the video |
 | `J` `L` | video: 10 seconds back / forward |
-| `?` | show all shortcuts |
+| `?` | show the help (buttons and shortcuts) |
 | `U` or `Backspace` | undo the last rating (restores the old value and jumps back; works after a reload, too) |
 | `O` or `/` | search for a folder and jump there |
 | `F` | open the filter panel (`Esc` closes it) |

@@ -63,7 +63,7 @@ ab 1 alle fünf. Ihre Tasten werden mit einem Hinweis ignoriert.
 
 `1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
-`F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Übersicht aller Tastenkürzel.
+`F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
 Am Desktop ist die Fotospalte so breit, wie das aktuelle Foto sie braucht (ein Hochformat-Handyfoto bekommt eine schmale), und so viele Nachbar-Vorschaubilder wie passen füllen die übrige Fensterbreite links und rechts (mehrere Spalten und Zeilen, in Leserichtung: das vorherige Foto direkt links neben dem großen, das nächste direkt rechts; die Anzahl passt sich Fenstergröße und Foto-Format an), am Handy sind es drei pro Seite. Am Anfang/Ende eines Ordners zeigen die Nachbarfotos den vorigen/nächsten Ordner (mit Ordnernamen), auch bei Ein-Foto-Ordnern;
 unter einem Filter erscheinen nicht passende Nachbarn abgedimmt. Die Oberfläche folgt dem System (dunkel/hell), umschaltbar im Menü. Mehrere Konten: über das Menü („Weiteres Konto hinzufügen“) lassen sich weitere Immich-Konten (jeweils mit eigenem Schlüssel) in dieselbe
 Sitzung aufnehmen; oben wählt man, wessen Fotos drankommen (Bewerten geht in Immich nur für eigene Fotos, geschrieben wird mit dem Schlüssel des Besitzers).

@@ -80,7 +80,7 @@
           <span class="segs" id="themeSeg">
             <button type="button" data-set-theme="auto" data-i18n="theme_auto"></button><button type="button" data-set-theme="light" data-i18n="theme_light"></button><button type="button" data-set-theme="dark" data-i18n="theme_dark"></button>
           </span></div>
-        <button type="button" class="mitem" id="btnHelp"><svg class="ico"><use href="#i-help"/></svg><span data-i18n="shortcuts"></span><kbd>?</kbd></button>
+        <button type="button" class="mitem" id="btnHelp"><svg class="ico"><use href="#i-help"/></svg><span data-i18n="help"></span><kbd>?</kbd></button>
         <button type="button" class="mitem" id="btnAddAccount"><svg class="ico"><use href="#i-users"/></svg><span data-i18n="account_add"></span></button>
         <button type="button" class="mitem" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg><span data-i18n="sign_out"></span></button>
       </div>
@@ -128,9 +128,24 @@
 </div>
 <div id="help" role="dialog" aria-modal="true" aria-labelledby="helpHead">
   <div id="helpBox">
-    <div class="phead"><h2 id="helpHead" data-i18n="shortcuts"></h2>
+    <div class="phead"><h2 id="helpHead" data-i18n="help"></h2>
       <button type="button" class="ib" id="helpClose" data-i18n-title="close" data-i18n-aria="close"><svg class="ico"><use href="#i-clear"/></svg></button></div>
-    <dl class="keys">
+    <h3 class="hsec" data-i18n="h_symbols"></h3>
+    <dl class="keys syms">
+      <dt class="red"><svg class="ico"><use href="#i-trash"/></svg></dt><dd data-i18n="h_trash"></dd>
+      <dt><svg class="ico"><use href="#i-skip"/></svg></dt><dd data-i18n="h_skip"></dd>
+      <dt><svg class="ico"><use href="#i-undo"/></svg></dt><dd data-i18n="h_undo"></dd>
+      <dt><svg class="ico"><use href="#i-clear"/></svg></dt><dd data-i18n="h_clear"></dd>
+      <dt><svg class="ico"><use href="#i-compare"/></svg></dt><dd data-i18n="h_compare"></dd>
+      <dt><svg class="ico"><use href="#i-magnet"/></svg></dt><dd data-i18n="h_magnet"></dd>
+      <dt><svg class="ico"><use href="#i-filter"/></svg></dt><dd data-i18n="h_filter"></dd>
+      <dt><svg class="ico"><use href="#i-folder"/></svg></dt><dd data-i18n="h_folder"></dd>
+      <dt><svg class="ico"><use href="#i-users"/></svg></dt><dd data-i18n="h_users"></dd>
+      <dt><svg class="ico"><use href="#i-plus"/></svg><svg class="ico"><use href="#i-minus"/></svg></dt><dd data-i18n="h_zoom"></dd>
+    </dl>
+    <p class="note2" data-i18n="k_touch"></p>
+    <h3 class="hsec kbdonly" data-i18n="shortcuts"></h3>
+    <dl class="keys kbdonly">
       <dt><kbd>1</kbd> &ndash; <kbd>5</kbd></dt><dd data-i18n="k_rate"></dd>
       <dt><kbd>0</kbd></dt><dd data-i18n="k_remove"></dd>
       <dt><kbd>Del</kbd> <kbd>X</kbd></dt><dd data-i18n="k_trash"></dd>
@@ -145,7 +160,6 @@
       <dt><kbd>?</kbd></dt><dd data-i18n="k_help"></dd>
       <dt><kbd>Esc</kbd></dt><dd data-i18n="k_close"></dd>
     </dl>
-    <p class="note2" data-i18n="k_touch"></p>
   </div>
 </div>
 <div id="addAcct" role="dialog" aria-modal="true" aria-labelledby="addHead">
