@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
+### Added
+- Trash button left of the stars (`Del` or `X`): moves the photo (in compare mode the active tile) to Immich's trash instead of marking
+  it with a low rating to delete later, so tools that learn from ratings never see duplicates as training labels. `U` restores it, also
+  after a reload. Needs the new optional right `asset.delete`; without it there is no trash button. A key with `all` keeps the right
+  when the app reduces it.
+- Menu setting "Stars from" (1, 2 or 3; remembered in the browser): hides the rating buttons below it and ignores their keys.
+
+### Changed
+- The rating bar is a flex row, so hidden stars and the trash button leave no gaps (desktop and phone).
+- Sign-in help and READMEs: a key reduced by the app can get rights back by editing it in Immich (the text said it could never be widened).
+
 ## [1.4.0] - 2026-12-13
 
 ### Added
@@ -101,7 +114,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.1.1...v1.2.0

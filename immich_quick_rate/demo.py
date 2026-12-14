@@ -11,10 +11,10 @@ import threading
 import zlib
 from datetime import datetime, timedelta
 
-from .immich import REQUIRED_PERMISSIONS, AppError
+from .immich import OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, AppError
 
 MB = 1024 * 1024
-FULL = list(REQUIRED_PERMISSIONS)
+FULL = list(REQUIRED_PERMISSIONS) + list(OPTIONAL_PERMISSIONS)
 # 4 s, 320x180 VP8 clip of a colour field (about 8 KB), made with:
 #   ffmpeg -f lavfi -i "color=c=0x2a6f97:s=320x180:r=12:d=4,hue=H=2*PI*t/4,drawbox=x=120:y=60:w=80:h=60:color=white@0.85:t=fill"
 #          -c:v libvpx -b:v 40k -crf 40 -an -pix_fmt yuv420p demo_video.webm
@@ -194,7 +194,7 @@ class DemoBackend:
         """Like ImmichBackend.narrow_key: a key with ``all`` is reduced to the required permissions."""
         if key not in self.key_perms or "all" not in self.key_perms[key]:
             raise AppError(403, "Immich refused: Missing required permission: apiKey.update (demo)", "immich_403")
-        self.key_perms[key] = list(REQUIRED_PERMISSIONS)
+        self.key_perms[key] = list(REQUIRED_PERMISSIONS) + list(OPTIONAL_PERMISSIONS)
         return list(self.key_perms[key])
 
     @staticmethod
@@ -213,7 +213,7 @@ class DemoBackend:
         if path not in self.folder_map.get(uid, {}):
             return []
         with self.lock:
-            return json.loads(json.dumps(self.folder_map[uid][path]))
+            return json.loads(json.dumps([a for a in self.folder_map[uid][path] if not a.get("_trashed")]))
 
     def set_rating(self, acct, asset_id, rating):
         uid = self._uid(acct)
@@ -222,6 +222,20 @@ class DemoBackend:
             if not a or a["ownerId"] != uid:
                 raise AppError(400, "Immich error HTTP 400: Not found or no asset.update access (demo)", "immich_400")
             a["exifInfo"]["rating"] = rating
+
+    def _trash_flag(self, acct, asset_id, on):
+        uid = self._uid(acct)
+        with self.lock:
+            a = self.assets.get(asset_id)
+            if not a or a["ownerId"] != uid:
+                raise AppError(400, "Immich error HTTP 400: Not found or no asset.delete access (demo)", "immich_400")
+            a["_trashed"] = on
+
+    def trash(self, acct, asset_id):
+        self._trash_flag(acct, asset_id, True)
+
+    def restore(self, acct, asset_id):
+        self._trash_flag(acct, asset_id, False)
 
     def image(self, acct, asset_id, size):
         uid = self._uid(acct)
@@ -267,7 +281,8 @@ class DemoBackend:
         if not a or a["ownerId"] != uid:
             raise AppError(400, "Not found or no asset.read access (demo)", "immich_400")
         with self.lock:
-            same = [b for b in self.assets.values() if b["_scene"] == a["_scene"] and b["type"] == "IMAGE" and b["id"] != a["id"]]
+            same = [b for b in self.assets.values() if b["_scene"] == a["_scene"] and b["type"] == "IMAGE" and b["id"] != a["id"]
+                    and not b.get("_trashed")]
         same.sort(key=lambda b: abs(b["_nr"] - a["_nr"]))
         return [(b["id"], b["originalPath"].rsplit("/", 1)[0], b["localDateTime"][:19])
                 for b in ([a] if a["type"] == "IMAGE" else []) + same][:pool]
@@ -303,7 +318,8 @@ class DemoBackend:
         uid = self._uid(acct)
         with self.lock:
             cut = tuple(x.rstrip("/") + "/" for x in foreign_prefixes)     # like Immich's originalPath LIKE 'prefix/%'
-            images = [a for a in self.assets.values() if a["type"] in types and a["ownerId"] == uid and not a["originalPath"].startswith(cut)]
+            images = [a for a in self.assets.values() if a["type"] in types and a["ownerId"] == uid and not a["originalPath"].startswith(cut)
+                      and not a.get("_trashed")]
             return len(images), sum(1 for a in images if a["exifInfo"].get("rating") is None)
 
     # --- Filters: the same search filter language as Immich 3.2+, evaluated here
@@ -329,7 +345,7 @@ class DemoBackend:
         uid = self._uid(acct)
         with self.lock:
             return [(a["id"], a["originalPath"].rsplit("/", 1)[0], a["exifInfo"].get("rating"), a["type"])
-                    for a in self.assets.values() if a["ownerId"] == uid and self._matches(a, flt)], False
+                    for a in self.assets.values() if a["ownerId"] == uid and not a.get("_trashed") and self._matches(a, flt)], False
 
     def suggestions(self, acct, kind, **params):
         uid = self._uid(acct)
@@ -365,7 +381,7 @@ class DemoBackend:
         return True
 
     def capabilities(self, accts):
-        return {"search": True, "reason": "", "people": True, "albums": True, "tags": True}
+        return {"search": True, "reason": "", "people": True, "albums": True, "tags": True, "trash": [a["id"] for a in accts]}
 
     def ping(self):
         pass

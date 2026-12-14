@@ -44,6 +44,7 @@ function renderKeyHelp(el) {
   const ul = mk('ul', undefined, 'perms');
   for (const p of BOOT.permissions) { const li = document.createElement('li'); li.appendChild(mk('code', p)); ul.appendChild(li); }
   manual.appendChild(ul);
+  if ((BOOT.optional_permissions || []).length) manual.appendChild(mk('p', t('key_optional', {list: BOOT.optional_permissions.join(', ')}), 'optperm'));
   rights.append(easy, manual);
   ol.appendChild(rights);
   ol.appendChild(mk('li', t('key_step6')));

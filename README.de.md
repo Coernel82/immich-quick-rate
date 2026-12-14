@@ -29,7 +29,7 @@ Jede Person legt ihren Schlüssel auf einem von zwei Wegen an:
 
 - **Einfach:** In Immich „Alle auswählen“ anklicken (der Schlüssel bekommt `all`). Auf der Anmeldeseite den Haken bei *Nicht benötigte Rechte
   entziehen* gesetzt lassen: Direkt nach der Anmeldung verkleinert Quick Rate den Schlüssel auf genau die Berechtigungen unten
-  (`PUT /api-keys/{id}`, mit dem Schlüssel selbst; er bleibt derselbe, kann aber nie wieder erweitert werden – für andere Programme
+  (`PUT /api-keys/{id}`, mit dem Schlüssel selbst; er bleibt derselbe und kann sich nicht selbst wieder erweitern; Rechte lassen sich in Immich durch Bearbeiten des Schlüssels wieder hinzufügen – für andere Programme
   also einen eigenen Schlüssel anlegen).
 - **Manuell** (wenn Sie der App nicht trauen): genau die Berechtigungen unten anhaken und den Haken herausnehmen. Die App ändert den
   Schlüssel dann nie.
@@ -42,11 +42,26 @@ bei der Anmeldung und nennt fehlende beim Namen.
 `album.read`, `tag.read`
 <!-- permissions:end -->
 
-Rechte zum Löschen, Herunterladen oder Verwalten sind nicht nötig. Den Schlüssel kann man in Immich jederzeit widerrufen.
+**Optional:** `asset.delete` für den Papierkorb-Knopf. Ohne dieses Recht arbeitet die App wie bisher, nur ohne Papierkorb. Ein Schlüssel
+mit `all` behält es beim Verkleinern. Einem von einer älteren Version verkleinerten Schlüssel fehlt es: den Schlüssel in Immich
+bearbeiten und `asset.delete` anhaken.
+
+Rechte zum Herunterladen oder Verwalten sind nicht nötig, endgültig gelöscht wird nie (nur in Immichs Papierkorb). Den Schlüssel kann man in Immich jederzeit widerrufen.
+
+## Papierkorb und „Sterne ab“
+
+Duplikate mit 1 oder 2 Sternen als „später löschen“ zu markieren hat einen Haken: Werkzeuge, die aus Ihren Bewertungen lernen (z. B. ein
+Auto-Bewerter, der jede Handbewertung als Trainingsbeispiel nimmt, „abgelehnt“ als 1 Stern), lernen dann aus bloßen Duplikaten. Der
+Papierkorb-Knopf (links neben den Sternen, `Entf` oder `X`) legt das Foto direkt in Immichs Papierkorb, wo solche Werkzeuge es nicht mehr
+sehen. `U` holt es zurück (auch nach dem Neuladen). Im Vergleichsmodus wirkt er auf die aktive Kachel, die Gruppe bleibt stehen. Endgültig
+löscht erst Immich, nach seiner eigenen Frist (Standard 30 Tage).
+
+**Sterne ab** (Menü, merkt sich der Browser) blendet die niedrigeren Bewertungsknöpfe aus: ab 2 ohne 1 Stern, ab 3 ohne 1 und 2 Sterne,
+ab 1 alle fünf. Ihre Tasten werden mit einem Hinweis ignoriert.
 
 ## Bedienung
 
-`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
+`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Übersicht aller Tastenkürzel.
 Am Desktop ist die Fotospalte so breit, wie das aktuelle Foto sie braucht (ein Hochformat-Handyfoto bekommt eine schmale), und so viele Nachbar-Vorschaubilder wie passen füllen die übrige Fensterbreite links und rechts (mehrere Spalten und Zeilen, in Leserichtung: das vorherige Foto direkt links neben dem großen, das nächste direkt rechts; die Anzahl passt sich Fenstergröße und Foto-Format an), am Handy sind es drei pro Seite. Am Anfang/Ende eines Ordners zeigen die Nachbarfotos den vorigen/nächsten Ordner (mit Ordnernamen), auch bei Ein-Foto-Ordnern;
