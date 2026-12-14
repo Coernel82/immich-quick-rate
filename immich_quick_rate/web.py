@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import urllib.parse
 import urllib.request
@@ -216,6 +217,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Frame-Options", "DENY")
+            renew, self._renew_cookie = getattr(self, "_renew_cookie", None), None
+            if renew:                                      # the session was just extended: the cookie gets the new lifetime here, too
+                self.send_header("Set-Cookie", renew)
             self.end_headers()
             if self.command == "HEAD":
                 return
@@ -451,6 +455,11 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 32
 
+    def __init__(self, address, handler):
+        if ":" in address[0]:                  # an IPv6 listen address such as :: or ::1
+            self.address_family = socket.AF_INET6
+        super().__init__(address, handler)
+
 
 def build_handler(cfg, backend):
     """Handler class wired to an App, SessionStore and Throttle (also used by the tests)."""
@@ -469,7 +478,8 @@ def healthcheck(config_file=None):
         src = read_env_file(config_file or os.environ["CONFIG_FILE"]) if (config_file or os.environ.get("CONFIG_FILE")) else {}
         src.update(os.environ)
         host = src.get("HOST") or "127.0.0.1"
-        host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+        host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)
+        host = f"[{host}]" if ":" in host else host            # an IPv6 address in a URL needs brackets
         url = f"http://{host}:{int(src.get('PORT') or 2290)}{normalize_base_path(src.get('BASE_PATH'))}/healthz"
         with urllib.request.urlopen(url, timeout=3) as r:
             return 0 if r.status == 200 and r.read() == b"ok" else 1

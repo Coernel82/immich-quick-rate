@@ -204,7 +204,8 @@ class SessionStore:
                 self._save()
                 return None
             now = now or time.time()
-            if s.expires - now < self.lifetime - RENEW_AFTER:      # in use: the lifetime starts anew, so an active browser is never signed out
+            # in use: the lifetime starts anew, so an active browser is never signed out (a one-day lifetime is renewed after half a day)
+            if s.expires - now < self.lifetime - min(RENEW_AFTER, self.lifetime // 2):
                 s.expires = now + self.lifetime
                 s.renewed = True
                 self._save()

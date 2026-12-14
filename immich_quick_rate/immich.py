@@ -3,7 +3,6 @@
 import json
 import re
 import ssl
-import threading
 import time
 import urllib.error
 import urllib.parse

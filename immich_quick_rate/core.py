@@ -742,8 +742,9 @@ class App:
                     raise
 
     def _log_row(self, aid, path, name, old, new, uid):
+        # always "folder/name", also when the name is unknown ("folder/"): api_recent takes the folder from the part before the last "/"
         row = [datetime.now().astimezone().isoformat(timespec="seconds"), aid,
-               csv_cell((path + "/" + name) if name else path), "" if old is None else old, "" if new is None else new, uid]
+               csv_cell(path + "/" + (name or "")), "" if old is None else old, "" if new is None else new, uid]
         with self.file_lock:
             with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
                 csv.writer(f).writerow(row)

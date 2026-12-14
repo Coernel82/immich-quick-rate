@@ -492,7 +492,7 @@ async function undo() {
   const user = u.uid && S.users.find(x => x.id === u.uid);
   if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
   if (u.trash) { await untrash(u); return; }
-  if (u.fav) { setFav(u, u.old, true); return; }
+  if (u.fav) { setFav(Object.assign({}, u, {fav: !u.old}), u.old, true); return; }     // fav = the state now (a failure restores it)
   if (S.cmp.view && S.cmp.items.some(x => x.id === u.id)) { cmpUndo(u); return; }        // a tile of the shown group: revert it in place
   S.locked = true;
   try {

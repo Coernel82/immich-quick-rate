@@ -273,10 +273,19 @@ class DemoEndpointTests(unittest.TestCase):
         with open(os.path.join(self.app.cfg.data_dir, "ratings.csv"), newline="", encoding="utf-8") as f:
             rows = list(csv.reader(f))
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0][2], "'=2+5+cmd|calc!A0")
+        self.assertEqual(rows[0][2], "'=2+5+cmd|calc!A0/")        # folder + "/" + name (the name is unknown here)
         self.assertEqual(rows[0][3], "")
         _, recent = self.app.get_json("/api/recent")
         self.assertEqual(recent["recent"][-1]["path"], "=2+5+cmd|calc!A0")   # shown as it was sent
+
+    def test_undo_of_a_rating_finds_its_folder_also_when_the_photo_was_not_cached(self):
+        # e.g. ratings saved from the browser's queue after a restart of the app: the folder cache is empty, the name unknown
+        path = "/photos/alex/2019/2019-07-xx Beach holiday"
+        good = "00000000-0000-4000-8000-000000000001"
+        status, _ = self.app.post_json("/api/rate", {"id": good, "uid": ALEX, "path": path, "rating": 2})
+        self.assertEqual(status, 200)
+        _, recent = self.app.get_json("/api/recent")
+        self.assertEqual(recent["recent"][-1]["path"], path)                # not its parent folder
 
     def test_rating_someone_elses_photo_with_wrong_owner_falls_back_to_the_right_key(self):
         # id 00..01 belongs to Alex; claim it is Sam's -> Sam's key is refused, the app tries the next key
@@ -617,12 +626,48 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(status, 400)                            # a photo is no video
         self.assertEqual(self.app.get_json("/api/video/not-a-uuid")[0], 400)
 
+    def test_a_renewed_session_renews_the_cookie_also_on_a_video_request(self):
+        import time
+        sessions = self.app.handler.sessions
+        with sessions.lock:
+            for s in sessions._sessions.values():
+                s.expires = time.time() + sessions.lifetime - 2 * 86400     # last used two days ago: the next request renews it
+        r, _ = self.app.request("GET", self.url)
+        self.assertEqual(r.status, 200)
+        self.assertIn("Max-Age=%d" % sessions.lifetime, r.getheader("Set-Cookie") or "")
+
     def test_page_csp_allows_media_from_the_app_only(self):
         r, _ = self.app.request("GET", "/")
         self.assertIn("media-src 'self'", r.getheader("Content-Security-Policy"))
 
     def test_videos_carry_their_duration_for_the_neighbour_badges(self):
         self.assertIsInstance(self.video.get("dur"), int)
+
+
+class Ipv6Tests(unittest.TestCase):
+    def test_server_and_healthcheck_on_an_ipv6_address(self):
+        import os, socket, threading
+        from unittest import mock
+        from immich_quick_rate.web import Server, healthcheck
+        from http.server import BaseHTTPRequestHandler
+
+        class Ok(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+
+            def log_message(self, *a):
+                pass
+        try:
+            srv = Server(("::1", 0), Ok)
+        except OSError as e:
+            self.skipTest("no IPv6 here: %s" % e)
+        self.addCleanup(srv.server_close)
+        self.assertEqual(srv.address_family, socket.AF_INET6)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        with mock.patch.dict(os.environ, {"HOST": "::1", "PORT": str(srv.server_address[1]), "BASE_PATH": ""}):
+            os.environ.pop("CONFIG_FILE", None)
+            self.assertEqual(healthcheck(), 0)
 
 
 if __name__ == "__main__":

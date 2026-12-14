@@ -57,6 +57,13 @@ class SessionTests(unittest.TestCase):
         self.assertIsNotNone(st.get(c, now=1000 + 11 * day))                 # would have expired without the use at day 2
         self.assertIsNone(st.get(c, now=1000 + 40 * day))
 
+    def test_a_one_day_session_is_renewed_too(self):
+        st = self.store(session_days=1)
+        c = st.create([ACCT], now=1000)
+        s = st.get(c, now=1000 + 13 * 3600)                                 # more than half of its day has passed
+        self.assertTrue(s.renewed)
+        self.assertIsNotNone(st.get(c, now=1000 + 30 * 3600))                # would have expired without that use
+
     def test_survive_restart_and_hold_state(self):
         st = self.store()
         c = st.create([ACCT, ACCT2])
