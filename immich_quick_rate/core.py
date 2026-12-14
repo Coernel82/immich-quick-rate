@@ -812,7 +812,7 @@ class App:
                     del self.similar_cache[old]
         return ranked
 
-    def _clip_group(self, ses, owner, ref):
+    def _clip_group(self, ses, owner, ref, keep=lambda x: True):
         """Photos similar to ``ref`` by smart search AND taken within the time window, most similar first, at most similar_max - 1:
         the owner's own photos, then (if room is left) those of the session's other selected accounts. Raises AppError."""
         try:
@@ -850,7 +850,7 @@ class App:
                             raise
                         folders[folder] = {}
                 rec = folders[folder].get(cid)
-                if rec and not rec.get("video"):
+                if rec and not rec.get("video") and keep(rec):
                     seen.add(cid)
                     out.append(dict(rec, path=folder, display=self.display(folder)))
         return out
@@ -902,12 +902,15 @@ class App:
             raise AppError(404, "Photo not found", "not_found")
         mine = dict(ref, path=path, display=self.display(path), ref=True)
         members, source, fallback = None, "clip", None
+        f = self.current_filters(ses)
+        revision = flt.uses_rating_query(f)             # e.g. only 5 stars: the group holds only photos with such a rating
+        keep = (lambda x: flt.status_ok(f["status"], x.get("rating"))) if revision else (lambda x: True)
         if self.caps(ses)["search"]:
             with self.lock:
                 off = time.time() - self.clip_off.get(ref_uid, 0) <= CLIP_OFF_TTL
             if not off:
                 try:
-                    members = self._clip_group(ses, owner, ref)
+                    members = self._clip_group(ses, owner, ref, keep)
                 except AppError as e:
                     if e.code == "offline":
                         raise
@@ -918,6 +921,7 @@ class App:
                         log("Smart search failed, showing bursts instead:", e.text)
         if members is None:
             members, source, fallback = self._series_group(ses, ref, path), "series", "clip_unavailable"
+        members = [x for x in members if keep(x)]      # (the burst fallback is cut by time first, then filtered)
         images = sorted([mine] + members, key=lambda x: (x["date"], x["name"].casefold(), x["id"]))
         return {"ref": aid, "source": source, "window": self.similar_window, "gap": self.series_gap, "max": self.similar_max,
                 "fallback": fallback, "images": images}

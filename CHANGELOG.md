@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Compare mode with a rating filter (revision, e.g. only 5 stars): the group of similar photos also showed unrated photos and photos
+  with other ratings. It now holds only photos whose rating matches the filter. Without a revision the group still shows the rated
+  photos as context.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added
