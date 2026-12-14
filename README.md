@@ -51,7 +51,8 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - Undo (`U`), remove a rating (`0`), browse (`←` `→` or swipe), skip (`Space`), search for a folder (`O`).
 - **Trash** (button left of the stars, `Del` or `X`): moves the photo to Immich's trash right away, instead of marking it with a low
   rating to delete later. `U` takes it out of the trash again. Optional: needs the right `asset.delete`, see [Trash](#trash).
-- **Favorite** (heart button, `H`): sets Immich's heart on the photo; `U` takes it back.
+- **Favorite** (heart button, `H`): sets Immich's heart on the photo and, by default, also rates it with 5 stars (menu: *Heart gives 5 stars*,
+  on or off); `U` takes back both. Removing the heart leaves the stars alone, and 5 stars never set the heart.
 - **Install as an app** on a phone or desktop: Chrome / Edge menu *Install app*, Safari *Share → Add to Home Screen*. It opens in its own
   window without the browser bar. On iPhones the installed app keeps its own cookies, so sign in once more inside it.
 - **Stars from** (menu): hide the low rating buttons, e.g. "from 3" when 1 and 2 stars would only have meant "delete".

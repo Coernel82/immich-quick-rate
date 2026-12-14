@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const CMP_KEY = 'immich_quick_rate_compare';
 const MAGNET_KEY = 'immich_quick_rate_magnet';
+const FAV_FIVE_KEY = 'immich_quick_rate_fav_five';       // the heart also gives 5 stars (default: on)
 const MIN_STAR_KEY = 'immich_quick_rate_min_star';     // rating buttons are shown from this number of stars on (1-3)
 const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
@@ -22,6 +23,7 @@ const S = {
   filters: null,       // applied filter criteria (server side, see filters.py)
   defaults: null,      // criteria without any filter
   caps: {search: false, people: false, albums: false, tags: false, trash: []},   // trash: ids of the accounts whose key may use the trash
+  favFive: remember(FAV_FIVE_KEY) !== false,   // marking with the heart also gives 5 stars (menu); on unless it was switched off
   minStar: 1,          // lower ratings are hidden (their photos go to the trash instead); see setMinStar
   draft: null,         // criteria being edited in the filter panel
   cmp: {               // compare mode: the current photo together with the photos that look like it (see "compare mode" below)
@@ -574,7 +576,11 @@ async function undo() {
   const user = u.uid && S.users.find(x => x.id === u.uid);
   if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
   if (u.trash) { await untrash(u); return; }
-  if (u.fav) { setFav(Object.assign({}, u, {fav: !u.old}), u.old, true); return; }     // fav = the state now (a failure restores it)
+  if (u.fav) {                                                                          // fav = the state now (a failure restores it)
+    if (u.stars) { cmpSetRating(u.id, u.stars.old, 5); enqueue({id: u.id, uid: u.uid, path: u.path, rating: u.stars.old, old: 5}); }   // the 5 stars the heart gave go as well
+    setFav(Object.assign({}, u, {fav: !u.old}), u.old, true);
+    return;
+  }
   if (S.cmp.view && S.cmp.items.some(x => x.id === u.id)) { cmpUndo(u); return; }        // a tile of the shown group: revert it in place
   S.locked = true;
   try {
@@ -706,18 +712,23 @@ function favEverywhere(id, on) {
 }
 function setFav(x, on, undoing) {
   const before = !!x.fav;
+  const five = on && !undoing && S.favFive && x.rating !== 5;       // the heart also gives 5 stars (not when they are there already); undo takes both back
+  const stars = five ? {old: x.rating == null ? null : x.rating} : null;
   favEverywhere(x.id, on);
+  if (five) cmpSetRating(x.id, 5, stars.old);
   if (S.cmp.view) cmpDraw(); else render();
-  if (!undoing) { S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: before}); if (S.undo.length > 200) S.undo.shift(); }
+  if (!undoing) { S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: before, stars}); if (S.undo.length > 200) S.undo.shift(); }
   enqueue({op: 'fav', id: x.id, uid: x.uid, path: x.path, favorite: on, old: before});
-  toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
+  if (five) enqueue({id: x.id, uid: x.uid, path: x.path, rating: 5, old: stars.old});
+  if (five) toast('♥ <span class="stars">★★★★★</span>' + esc(t('fav_on')), false, 1300, true);
+  else toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
 }
 function toggleFav() {
   if (S.locked || !S.folder) return;
   if (inTrash()) { toast(t('trash_view_only'), true, 3500); return; }
   const x = S.cmp.view ? cmpActive() : cur();
   if (!x) return;
-  setFav({id: x.id, uid: x.uid, path: S.cmp.view ? x.path : S.folder.path, fav: x.fav}, !x.fav, false);
+  setFav({id: x.id, uid: x.uid, path: S.cmp.view ? x.path : S.folder.path, fav: x.fav, rating: x.rating}, !x.fav, false);
 }
 function setMinStar(n, save) {
   S.minStar = [1, 2, 3].includes(n) ? n : 1;
@@ -726,6 +737,11 @@ function setMinStar(n, save) {
   document.querySelectorAll('[data-min-star]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.minStar === S.minStar)));
 }
 setMinStar(remember(MIN_STAR_KEY), false);
+function setFavFive(on, save) {
+  S.favFive = !!on;
+  if (save) remember(FAV_FIVE_KEY, S.favFive);
+  document.querySelectorAll('[data-fav-five]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.favFive === '1') === S.favFive)));
+}
 
 // ---------------------------------------------------------------- compare mode
 // With the mode on, the stage shows the current photo (the "reference") together with the photos that look like it (server: /api/similar =
@@ -1545,6 +1561,8 @@ $('helpClose').onclick = closeHelp;
 $('help').addEventListener('mousedown', e => { if (e.target === $('help')) closeHelp(); });
 document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => { window.setTheme(b.dataset.setTheme); syncTheme(); }));
 document.querySelectorAll('[data-min-star]').forEach(b => b.addEventListener('click', () => setMinStar(+b.dataset.minStar, true)));
+document.querySelectorAll('[data-fav-five]').forEach(b => b.addEventListener('click', () => setFavFive(b.dataset.favFive === '1', true)));
+setFavFive(S.favFive, false);
 // A click outside an open menu only closes it and triggers nothing else (e.g. no rating)
 document.addEventListener('click', e => {
   if (mainMenuOpen() && !e.target.closest('.menuwrap')) { e.stopPropagation(); e.preventDefault(); closeMenu(); }

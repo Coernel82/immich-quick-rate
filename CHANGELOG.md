@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Option **Heart gives 5 stars** (menu, default: on): marking a photo with the heart (`H` or the button) also rates it with 5 stars, unless
+  it has them already. It works one way only: 5 stars never set the heart. `U` takes back the heart and the stars together; removing the heart leaves the stars alone. The photo stays on the
+  screen (the heart does not move on to the next one). The choice is kept in the browser.
+
 ## [1.10.1] - 2026-12-14
 
 ### Changed

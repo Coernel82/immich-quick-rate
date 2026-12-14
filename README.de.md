@@ -73,7 +73,7 @@ eigenen Fenster ohne Browserleiste. Auf dem iPhone hat die installierte App eige
 
 ## Bedienung
 
-`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `R` Papierkorb-Ansicht: wiederherstellen · `H` Favorit (Herz) an/aus · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
+`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `R` Papierkorb-Ansicht: wiederherstellen · `H` Favorit (Herz) an/aus (gibt standardmäßig auch 5 Sterne, Menü: „Herz gibt 5 Sterne“; `U` nimmt beides zurück; umgekehrt setzen 5 Sterne kein Herz) · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
 Gespeichert wird im Hintergrund und der Reihe nach (Sterne, Herz, Papierkorb): Der Bildschirm wartet nie auf Immich, das nächste Foto ist sofort dran.
