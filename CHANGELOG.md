@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-14
+
+### Changed
+- Preloading for fast rating: the previews of the next 8 photos to rate (before: 2) are fetched in the background, 3 at a time and decoded
+  ahead, so that rating key after key does not wait for a picture. The preloads have low priority and start only when the photo on the
+  screen has arrived, so they never delay it or the saving queue. Near the end of a folder the first photos of the next folder are
+  warmed up as well, so the switch does not start cold. In a test with 350 ms per preview, the longest wait fell from 374 ms to 62 ms.
+
 ## [1.9.1] - 2026-12-14
 
 ### Fixed
@@ -224,7 +232,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...v1.8.0

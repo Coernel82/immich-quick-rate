@@ -166,8 +166,9 @@ function render() {
         if (img.dataset.id !== c.id) return;                  // a late event of a photo that is no longer shown
         img.style.visibility = 'visible'; $('frame').style.backgroundImage = '';      // the placeholder has done its job
         checkAr(c, img.naturalWidth, img.naturalHeight);
+        preloadPump();                                        // now the next photos may load
       };
-      img.onerror = () => { if (img.dataset.id !== c.id) return; img.style.visibility = 'hidden'; toast(t('preview_failed', {name: c.name}), true); };
+      img.onerror = () => { if (img.dataset.id !== c.id) return; img.style.visibility = 'hidden'; toast(t('preview_failed', {name: c.name}), true); preloadPump(); };
       img.src = imageUrl(c.id, 'preview', c.uid);
       stopVideo();
     }
@@ -186,6 +187,7 @@ function render() {
   trashButton(); favButton();
   if (!PHONE.matches) applyLayout(arOf(c));
   if (!cmpSync(c)) { sides(); preload(); }          // the group replaces the neighbours and their preloading
+  else PRE.todo = [];
   lookAhead();
 }
 // ---------------------------------------------------------------- video (streamed through the server with the owner's key; starts only on a click / K, never by itself)
@@ -355,21 +357,59 @@ function renderProgress() {
 function setProgress(f) {
   S.progress = {today: f.today, rated: f.rated, total: f.total, approx: !!f.approx, mode: f.mode || '', matching: f.matching};
 }
-function preload() {   // fetch the next 2 unrated previews into the browser cache
-  let n = 0;
-  const imgs = S.folder.images;
-  for (let k = S.i + 1; k < imgs.length && n < 2; k++) {
-    if (isTarget(imgs[k])) { new Image().src = imageUrl(imgs[k].id, 'preview', imgs[k].uid); n++; }
+// Preloading: the next photos to rate wait in the browser cache (and decoded), so that fast rating never waits for a preview.
+// A window of PRE_AHEAD targets is fetched, PRE_PARALLEL at a time, with low priority and only after the photo on the screen has
+// arrived: the preloads never delay it or the saves. Near the end of the folder the first photos of the next folder follow.
+const PRE_AHEAD = 8, PRE_PARALLEL = 3, PRE_KEEP = 16, PRE_NEXT_FOLDER = 3;
+const PRE = {todo: [], loading: new Map(), done: new Map(), failed: new Set()};       // url -> Image: the references keep the decoded pictures at hand
+function preload() {
+  const f = S.folder;
+  if (!f) return;
+  const urls = [];
+  for (let k = S.i + 1; k < f.images.length && urls.length < PRE_AHEAD; k++) {
+    if (isTarget(f.images[k])) urls.push(imageUrl(f.images[k].id, 'preview', f.images[k].uid));
+  }
+  if (urls.length < PRE_AHEAD && S.ahead && S.ahead.for === f.path && S.ahead.urls) urls.push(...S.ahead.urls.slice(0, PRE_AHEAD - urls.length));
+  PRE.todo = urls.filter(u => !PRE.done.has(u) && !PRE.loading.has(u) && !PRE.failed.has(u));
+  preloadPump();
+}
+function preloadPump() {
+  const cur = $('image');
+  if (cur.dataset.id && !cur.complete) return;           // the photo on the screen comes first; its onload / onerror pumps again
+  while (PRE.loading.size < PRE_PARALLEL && PRE.todo.length) {
+    const url = PRE.todo.shift(), im = new Image();
+    const end = ok => {
+      im.onload = im.onerror = null; PRE.loading.delete(url);
+      if (ok) { PRE.done.set(url, im); while (PRE.done.size > PRE_KEEP) PRE.done.delete(PRE.done.keys().next().value); }
+      else PRE.failed.add(url);                          // no retry on every rating
+      preloadPump();
+    };
+    im.onload = () => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => end(true));
+    im.onerror = () => end(false);
+    im.fetchPriority = 'low';
+    PRE.loading.set(url, im);
+    im.src = url;
   }
 }
-// Folder end is near: search the next folder already so the switch is quick
+// Folder end is near: search the next folder already so the switch is quick, and warm up its first photos
 function lookAhead() {
   const f = S.folder;
   if (!f || S.aheadRunning || (S.ahead && S.ahead.for === f.path)) return;
   if (f.images.slice(S.i + 1).filter(isTarget).length > 2) return;
   S.aheadRunning = f.path;
   const gen = S.gen;
-  findNext(f.path, false).then(a => { if (gen === S.gen) S.ahead = {for: f.path, answer: a}; }).catch(() => {}).finally(() => { S.aheadRunning = null; });
+  findNext(f.path, false).then(async a => {
+    if (gen !== S.gen) return;
+    const ahead = S.ahead = {for: f.path, answer: a, urls: []};
+    if (a.done || a.path === f.path) return;
+    try {
+      const j = await api('/api/images?path=' + encodeURIComponent(a.path) + '&fresh=0');
+      if (gen !== S.gen || S.ahead !== ahead) return;
+      overlayQueue(j);
+      ahead.urls = j.images.filter(isTarget).slice(0, PRE_NEXT_FOLDER).map(x => imageUrl(x.id, 'preview', x.uid));
+      if (S.folder && S.folder.path === f.path) preload();
+    } catch (e) { /* the switch simply starts cold */ }
+  }).catch(() => {}).finally(() => { S.aheadRunning = null; });
 }
 
 // ---------------------------------------------------------------- loading
