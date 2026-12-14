@@ -5,10 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-14
+
 ### Added
 - Option **Heart gives 5 stars** (menu, default: on): marking a photo with the heart (`H` or the button) also rates it with 5 stars, unless
-  it has them already. It works one way only: 5 stars never set the heart. `U` takes back the heart and the stars together; removing the heart leaves the stars alone. The photo stays on the
-  screen (the heart does not move on to the next one). The choice is kept in the browser.
+  it has them already. It works one way only: 5 stars never set the heart. `U` takes back the heart and the stars together; removing the
+  heart leaves the stars alone. The photo stays on the screen (the heart does not move on to the next one). The choice is kept in the
+  browser.
 
 ## [1.10.1] - 2026-12-14
 
@@ -244,7 +247,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...v1.9.1
