@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 - Compare mode with a rating filter (revision, e.g. only 5 stars): the group of similar photos also showed unrated photos and photos
   with other ratings. It now holds only photos whose rating matches the filter. Without a revision the group still shows the rated
   photos as context.
+- With a filter, the app could stand on a folder without any match, showing only dimmed photos (after a reload it reopened the last
+  folder even if nothing in it matched any more; after the last match it could jump to a folder with nothing left, because the folder
+  it had looked up in advance was out of date). A rating key then rated a dimmed photo that is not part of the filter. Now a reload goes
+  to the next folder with matches, the looked-up folder is checked again, and a notice says "nothing in this folder matches" (button
+  *Next match*) or "no photo matches any more" (button *Change filters*).
 
 ## [1.6.0] - 2026-12-14
 

@@ -137,6 +137,7 @@ function render() {
   else pos = t('pos_f', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>', k: '<b>' + imgs.filter(x => x.m).length + '</b>',
                          state: esc(todo ? t('state_hits', {n: todo}) : t('state_none'))}) + (c && !c.m ? ' · <b>' + esc(t('not_a_match')) + '</b>' : '');
   $('pos').innerHTML = pos;
+  nomatchNotice(todo);
   renderProgress();
   const img = $('image');
   if (c) {
@@ -380,17 +381,34 @@ async function findNext(from, inclusive) {
 async function nextFolder(from, inclusive, notify) {
   S.locked = true;
   try {
-    let a;
-    if (!inclusive && S.ahead && S.ahead.for === from) { a = S.ahead.answer; S.ahead = null; }
+    let a, early = false;
+    if (!inclusive && S.ahead && S.ahead.for === from) { a = S.ahead.answer; S.ahead = null; early = true; }
     else a = await findNext(from, inclusive);
-    if (a.done) { await reloadCurrent(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+    // The look-ahead was asked before the last ratings: it may name a folder that has nothing left now (e.g. this very folder). Ask again.
+    if (early && !a.done && a.path === from) a = await findNext(from, inclusive);
+    if (a.done) { S.noneLeft = true; await reloadCurrent(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+    S.noneLeft = false;
     if (notify) toast(t('folder_done', {name: a.display}), false, 2600);
     await loadFolder(a.path, 'open');
+    if (early && !S.folder.images.some(isTarget)) {          // still stale (rated elsewhere meanwhile): ask once more, fresh
+      a = await findNext(S.folder.path, true);
+      if (a.done) { S.noneLeft = true; render(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+      if (a.path !== S.folder.path) await loadFolder(a.path, 'open');
+    }
   } catch (e) { fatal(t('folder_load_failed', {msg: e.message}), () => nextFolder(from, inclusive, notify)); }
   finally { S.locked = false; }
 }
 async function reloadCurrent() { if (S.folder) { try { await loadFolder(S.folder.path, S.i, true); } catch (e) { /* keep the old view */ } } }
 
+// With a filter, a folder can be on the screen that holds nothing to do (nothing left anywhere, or reached by browsing / a folder
+// search): its photos are only dimmed context. Say so plainly, with the way out, instead of leaving a grey photo without comment.
+function nomatchNotice(todo) {
+  const show = filterActive() && !todo;
+  $('nomatch').hidden = !show;
+  if (!show) return;
+  $('nomatchText').textContent = S.noneLeft ? t('nomatch_none') : t('nomatch_here');
+  $('btnNomatch').textContent = S.noneLeft ? t('nomatch_filter') : t('nomatch_next');
+}
 function fatal(text, again) {
   $('fatalText').textContent = text; $('fatal').className = 'show';
   $('btnFatal').onclick = () => { $('fatal').className = ''; again(); };
@@ -1377,6 +1395,7 @@ $('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
 $('btnUndo').onclick = undo;
 $('btnClear').onclick = () => rate(null);
 $('btnTrash').onclick = trash;
+$('btnNomatch').onclick = () => { if (S.noneLeft) openFilter(); else if (!S.locked && S.folder) nextFolder(S.folder.path, false, false); };
 $('btnFav').onclick = toggleFav;
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
@@ -1472,7 +1491,8 @@ async function start() {
     const state = await api('/api/state');
     let ok = false;
     if (state && state.path) {
-      try { await loadFolder(state.path, state.id || 'open'); ok = S.folder.images.length > 0; } catch (e) { if (e.code === 'offline') throw e; }
+      try { await loadFolder(state.path, state.id || 'open'); ok = S.folder.images.some(isTarget); } catch (e) { if (e.code === 'offline') throw e; }
+      if (ok && !isTarget(cur())) go(nextOpen(0));          // the saved photo no longer fits the filters (e.g. rated meanwhile)
     }
     if (!ok) { S.locked = false; await nextFolder(state && state.path || '', true, false); }
   } catch (e) { fatal(t('start_failed', {msg: e.message}), start); }
