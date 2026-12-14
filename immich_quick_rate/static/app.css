@@ -102,6 +102,10 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 /* ---- banner, chips */
 #banner{flex:none;background:var(--danger-bg);color:var(--text);border-bottom:1px solid var(--danger-line);padding:var(--s2) var(--s4);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
 #banner .text{flex:1;min-width:200px}
+#nomatch{flex:none;display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin:var(--s2) var(--s4) 0;padding:var(--s2) var(--s3);
+  border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text);font-size:var(--fs-sm)}
+#nomatch[hidden]{display:none}
+#nomatch span{flex:1 1 12em}
 #chips{flex:none;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:var(--s2) var(--s4) 0}
 .chip{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--text);border-radius:var(--r-pill);
   padding:2px 3px 2px 12px;font-size:var(--fs-sm);max-width:100%}

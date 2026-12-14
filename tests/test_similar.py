@@ -51,6 +51,21 @@ class SimilarTests(unittest.TestCase):
         status, r = self.similar(app, imgs[6], CITY)
         self.assertEqual([x["id"] for x in r["images"]], [x["id"] for x in imgs[5:8]])
 
+    def test_a_revision_filter_keeps_only_matching_ratings_in_the_group(self):
+        app = self.app()
+        imgs = self.images(app, CITY)
+        app.post_json("/api/rate", {"id": imgs[0]["id"], "uid": ALEX, "path": CITY, "rating": 5})
+        app.post_json("/api/rate", {"id": imgs[2]["id"], "uid": ALEX, "path": CITY, "rating": 5})
+        app.post_json("/api/rate", {"id": imgs[3]["id"], "uid": ALEX, "path": CITY, "rating": 3})
+        status, _ = app.post_json("/api/filters", {"filters": {"status": "5"}})
+        self.assertEqual(status, 200)
+        status, r = self.similar(app, imgs[0], CITY)
+        self.assertEqual(status, 200)
+        self.assertEqual([x["id"] for x in r["images"]], [imgs[0]["id"], imgs[2]["id"]])      # no unrated, no 3-star photo
+        app.post_json("/api/filters", {"filters": {"status": "unrated"}})
+        _, r = self.similar(app, imgs[1], CITY)
+        self.assertEqual(len(r["images"]), 4)                  # the normal mode keeps the rated ones as context
+
     def test_a_photo_without_a_burst_is_alone(self):
         app = self.app()
         imgs = self.images(app, CITY)
