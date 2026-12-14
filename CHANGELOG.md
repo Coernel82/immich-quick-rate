@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Favorite heart: button in the rating bar and key `H` set or clear Immich's favorite (`isFavorite`) on the photo or the active
+  compare tile; shown next to the file name and in the compare captions. `U` undoes it. No new permission (`asset.update`).
+- Installable as an app (web app manifest, icons 192 / 512 px): "Install app" in Chrome / Edge, "Add to Home Screen" in Safari opens
+  Quick Rate in its own window without the browser bar. No service worker: the app needs Immich anyway.
+
 ### Changed
 - The menu item "Keyboard shortcuts" is now a short **Help**: what each button does (trash included), the touch gestures, and the
   shortcuts (shown only where there is a mouse / keyboard).

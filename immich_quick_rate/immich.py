@@ -17,7 +17,7 @@ REQUIRED_PERMISSIONS = {
     "user.read": "identify the key's user (GET /users/me)",
     "folder.read": "list folders and the photos in them (GET /view/folder, /view/folder/unique-paths)",
     "asset.view": "show thumbnails and previews, play videos (GET /assets/{id}/thumbnail, /assets/{id}/video/playback)",
-    "asset.update": "write the rating (PUT /assets/{id})",
+    "asset.update": "write the rating and the favorite heart (PUT /assets/{id})",
     "asset.statistics": "overall progress numbers (POST /search/statistics)",
     "stack.read": "hide non-primary stack members (GET /stacks)",
     "asset.read": "filters and compare mode: search photos (POST /search/metadata, /search/smart) and camera / place suggestions",
@@ -214,6 +214,9 @@ class ImmichBackend:
 
     def set_rating(self, acct, asset_id, rating):
         self._json(acct, "PUT", "/assets/" + urllib.parse.quote(asset_id, safe=""), {"rating": rating})
+
+    def set_favorite(self, acct, asset_id, favorite):
+        self._json(acct, "PUT", "/assets/" + urllib.parse.quote(asset_id, safe=""), {"isFavorite": bool(favorite)})
 
     def trash(self, acct, asset_id):
         """Move the asset to Immich's trash (not deleted for good: Immich empties the trash after its own delay)."""

@@ -59,9 +59,12 @@ löscht erst Immich, nach seiner eigenen Frist (Standard 30 Tage).
 **Sterne ab** (Menü, merkt sich der Browser) blendet die niedrigeren Bewertungsknöpfe aus: ab 2 ohne 1 Stern, ab 3 ohne 1 und 2 Sterne,
 ab 1 alle fünf. Ihre Tasten werden mit einem Hinweis ignoriert.
 
+**Als App installieren:** Chrome/Edge-Menü *App installieren*, Safari *Teilen → Zum Home-Bildschirm*. Quick Rate öffnet sich dann im
+eigenen Fenster ohne Browserleiste. Auf dem iPhone hat die installierte App eigene Cookies: dort einmal neu anmelden.
+
 ## Bedienung
 
-`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
+`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `H` Favorit (Herz) an/aus · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
 Am Desktop ist die Fotospalte so breit, wie das aktuelle Foto sie braucht (ein Hochformat-Handyfoto bekommt eine schmale), und so viele Nachbar-Vorschaubilder wie passen füllen die übrige Fensterbreite links und rechts (mehrere Spalten und Zeilen, in Leserichtung: das vorherige Foto direkt links neben dem großen, das nächste direkt rechts; die Anzahl passt sich Fenstergröße und Foto-Format an), am Handy sind es drei pro Seite. Am Anfang/Ende eines Ordners zeigen die Nachbarfotos den vorigen/nächsten Ordner (mit Ordnernamen), auch bei Ein-Foto-Ordnern;

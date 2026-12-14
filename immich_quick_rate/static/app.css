@@ -1,5 +1,5 @@
 /* Immich Quick Rate - interface.  Design tokens first; dark (default) and light follow Immich's own palette. */
-:root{
+:root{--fav:#e5487f;
   color-scheme:dark;
   --bg:#0a0a0a; --surface:#161616; --surface-2:#212121; --surface-3:#2d2d2d;
   --border:#2f2f2f; --border-strong:#4a4a4a;
@@ -223,6 +223,12 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .ib.sq:hover{background:var(--surface-2)}
 .ib.sq.trash{flex-basis:52px;width:52px;color:var(--danger)}
 .ib.sq.trash:hover{background:var(--danger-bg);border-color:var(--danger-line)}
+.ib.sq.fav{color:var(--muted)}
+.ib.sq.fav.on{color:var(--fav);border-color:var(--fav)}
+.ib.sq.fav.on .ico,.syms dt.pink .ico{fill:currentColor}
+.syms dt.pink{color:var(--fav)}
+.meta .name.fav::after{content:" ♥";color:var(--fav)}
+.tcap .hf{color:var(--fav);margin-left:4px}
 .ib.sq.trash:disabled{opacity:.4;cursor:not-allowed;background:transparent}
 
 /* ---- toast */
@@ -400,6 +406,8 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   .skip{flex:3 1 0;min-height:48px}
   .ib.sq{flex:1 1 0;width:auto;min-height:48px}
   .ib.sq.trash{flex:0 0 52px;width:52px;min-height:50px}
+  .brk{order:1}
+  .ib.sq.fav,.skip,.ib.sq.undo,.ib.sq.clear{order:2}                 /* the heart starts the second row */
   #toast{bottom:150px}
   #usersMenu,#mainMenu{right:-4px}
   #finder,#help,#addAcct{padding:var(--s3)}

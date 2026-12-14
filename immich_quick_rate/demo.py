@@ -223,6 +223,14 @@ class DemoBackend:
                 raise AppError(400, "Immich error HTTP 400: Not found or no asset.update access (demo)", "immich_400")
             a["exifInfo"]["rating"] = rating
 
+    def set_favorite(self, acct, asset_id, favorite):
+        uid = self._uid(acct)
+        with self.lock:
+            a = self.assets.get(asset_id)
+            if not a or a["ownerId"] != uid:
+                raise AppError(400, "Immich error HTTP 400: Not found or no asset.update access (demo)", "immich_400")
+            a["isFavorite"] = bool(favorite)
+
     def _trash_flag(self, acct, asset_id, on):
         uid = self._uid(acct)
         with self.lock:
