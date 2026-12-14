@@ -260,6 +260,12 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .keys{display:grid;grid-template-columns:auto 1fr;gap:var(--s3) var(--s5);margin:var(--s2) 0 0;align-items:center}
 .keys dt{white-space:nowrap}
 .keys dd{margin:0;color:var(--muted)}
+.hsec{font-size:var(--fs-sm);font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:var(--s4) 0 0}
+.hsec:first-of-type{margin-top:var(--s1)}
+.syms dt{display:flex;gap:4px;color:var(--text)}
+.syms dt.red{color:var(--danger)}
+#helpBox{overflow-y:auto}
+@media (hover:none) and (pointer:coarse){.kbdonly{display:none}}       /* phones and tablets without a mouse: no keyboard to explain */
 .note2{color:var(--muted);font-size:var(--fs-sm);margin:var(--s4) 0 0}
 .note2.first{margin-top:0}
 #busy{position:fixed;inset:0;background:var(--scrim);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:70;color:var(--text)}
@@ -400,6 +406,8 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
   #finderBox,#helpBox,#addBox{max-height:88dvh}
   .keys{grid-template-columns:1fr;gap:2px var(--s3)}
   .keys dd{margin-bottom:var(--s3)}
+  .syms{grid-template-columns:auto 1fr;gap:var(--s2) var(--s3)}
+  .syms dd{margin-bottom:0}
   .pair{grid-template-columns:1fr 1fr}
   #filterBody{padding:0 var(--s3) var(--s3)}
 }

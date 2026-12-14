@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The menu item "Keyboard shortcuts" is now a short **Help**: what each button does (trash included), the touch gestures, and the
+  shortcuts (shown only where there is a mouse / keyboard).
+
 ## [1.5.0] - 2026-12-14
 
 ### Added
