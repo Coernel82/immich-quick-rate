@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Preloading for fast rating: the previews of the next 8 photos to rate (before: 2) are fetched in the background, 3 at a time and decoded
+  ahead, so that rating key after key does not wait for a picture. The preloads have low priority and start only when the photo on the
+  screen has arrived, so they never delay it or the saving queue. Near the end of a folder the first photos of the next folder are
+  warmed up as well, so the switch does not start cold. In a test with 350 ms per preview, the longest wait fell from 374 ms to 62 ms.
+
 ## [1.9.1] - 2026-12-14
 
 ### Fixed
