@@ -27,6 +27,7 @@ DEFAULTS = {
     "people": [], "albums": [], "tags": [],     # [{id, name, u: [user ids whose library knows it]}]
     "favorite": False,
     "name": "",                # file name contains ...
+    "trash": False,            # special filter: the photos this app moved to Immich's trash (from the protocol); all other criteria rest
     "exclude": [],             # folders to leave out: terms / wildcard patterns matched against the folder path (see excluded());
                                # kept per Immich user on the server (they survive signing out), not only in the session
 }
@@ -144,6 +145,10 @@ def normalize(d):
         raise bad("favorite must be true or false")
     f["favorite"] = fav
     f["exclude"] = _patterns(d.get("exclude"))
+    trash = d.get("trash", False)
+    if not isinstance(trash, bool):
+        raise bad("trash must be true or false")
+    f["trash"] = trash
     return f
 
 
@@ -186,7 +191,10 @@ def is_default(f):
 
 
 def needs_search(f):
-    """True if matching photos must be looked up with Immich's search (otherwise the folder view is enough)."""
+    """True if matching photos must be looked up with Immich's search (otherwise the folder view is enough).
+    The trash view never is: it is read from the protocol."""
+    if f["trash"]:
+        return False
     return f["media"] == "video" or f["status"] not in ("unrated", "all") or any(f[k] for k in _SEARCH_KEYS)
 
 

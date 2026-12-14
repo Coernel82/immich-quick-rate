@@ -38,9 +38,12 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b'id="sync"', raw)
         self.assertIn(b'data-i18n="h_sync"', raw)
+        self.assertIn(b'id="fTrash"', raw)                       # the trash view (filter) and its restore button
+        self.assertIn(b'id="btnRestore"', raw)
+        self.assertIn(b'data-i18n="h_restore"', raw)
         from immich_quick_rate.i18n import STRINGS
         for lang, strings in STRINGS.items():
-            for key in ("sync_tip", "sync_failed", "sync_busy", "h_sync"):
+            for key in ("sync_tip", "sync_failed", "sync_busy", "h_sync", "h_restore", "k_restore", "restore", "err_trash_gone", "f_trash_hint"):
                 self.assertIn(key, strings, f"{key} missing in {lang}")
 
     def test_login_page_and_static_are_public(self):

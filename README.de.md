@@ -56,6 +56,15 @@ Papierkorb-Knopf (links neben den Sternen, `Entf` oder `X`) legt das Foto direkt
 sehen. Es verschwindet sofort vom Bildschirm, Immich erfährt es im Hintergrund. `U` holt es zurück (auch nach dem Neuladen; wusste Immich noch nichts davon, wird der Auftrag einfach zurückgenommen). Im Vergleichsmodus wirkt er auf die aktive Kachel, die Gruppe bleibt stehen. Endgültig
 löscht erst Immich, nach seiner eigenen Frist (Standard 30 Tage).
 
+**Papierkorb-Ansicht:** Was du vor zehn Aktionen weggeworfen hast, holt nicht nur `U` zurück: Filter öffnen (`F`), oben **Papierkorb** anhaken,
+anwenden. Dann zeigt die App die Fotos, die du mit Quick Rate in Immichs Papierkorb gelegt hast, die neuesten zuerst, und öffnet beim Foto,
+das zuletzt dorthin ging. **Wiederherstellen** (der breite Knopf oder `R`) holt das Foto zurück in seinen Ordner (es verschwindet sofort
+vom Bildschirm, Immich erfährt es im Hintergrund; nötig ist auch hier `asset.delete`). Die anderen Filter ruhen dabei (abgedunkelt, mit ihren
+Werten), Bewerten, Herz, Papierkorb, Vergleichsmodus und Rückgängig sind aus. Ausschalten: × am Chip, im Filter oder mit dem Knopf im Hinweis
+bei leerem Papierkorb. Die Liste kommt **aus dem Protokoll** (`ratings.csv`), nicht von Immich, weil Immich keine versionsübergreifende Liste
+seines Papierkorbs hat: Sie zeigt genau die Fotos, die *diese App* weggeworfen hat, und nichts, was du in Immich selbst gelöscht hast. Hat Immich
+seinen Papierkorb inzwischen geleert (Standard nach 30 Tagen), meldet das Wiederherstellen es und nimmt das Foto aus der Liste.
+
 **Sterne ab** (Menü, merkt sich der Browser) blendet die niedrigeren Bewertungsknöpfe aus: ab 2 ohne 1 Stern, ab 3 ohne 1 und 2 Sterne,
 ab 1 alle fünf. Ihre Tasten werden mit einem Hinweis ignoriert.
 
@@ -64,7 +73,7 @@ eigenen Fenster ohne Browserleiste. Auf dem iPhone hat die installierte App eige
 
 ## Bedienung
 
-`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `H` Favorit (Herz) an/aus · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
+`1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `R` Papierkorb-Ansicht: wiederherstellen · `H` Favorit (Herz) an/aus · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
 Gespeichert wird im Hintergrund und der Reihe nach (Sterne, Herz, Papierkorb): Der Bildschirm wartet nie auf Immich, das nächste Foto ist sofort dran.
@@ -107,7 +116,7 @@ Der Knopf **Filter** (oder `F`) öffnet ein Panel; aktive Filter erscheinen als 
 „Alle zurücksetzen“). Die Auswahl wird in Ihrer Sitzung auf dem Server gespeichert. Filter: Medientyp (Fotos / Videos / beides), Bewertung
 (Auswahlliste: nur unbewertete = Standard / alle / **Revision** – beliebige Kombination aus 1–5 Sternen und abgelehnt anhaken, z. B. 4 + 5 Sterne, um schon bewertete Fotos noch einmal durchzugehen), Dateigröße von–bis in MB mit Schnellwahl
 (< 1 MB, > 10 MB, > 100 MB), Aufnahmedatum von–bis, Kamera (Hersteller/Modell) und Ort (Land/Stadt) aus Immichs Suchvorschlägen,
-Personen, Alben, Tags (Mehrfachauswahl), nur Favoriten, Dateiname enthält …
+Personen, Alben, Tags (Mehrfachauswahl), nur Favoriten, Dateiname enthält … Dazu der Schalter **Papierkorb** (Papierkorb-Ansicht, siehe oben).
 
 Alles erledigt Immichs eigene Suche (`POST /search/metadata`, Dateigröße über `fileSizeInBytes`); die App holt die Treffer je
 gewähltem Benutzer einmal (mit dessen Schlüssel, gecacht) und gruppiert sie nach Ordner. „Nächstes Bild“, Überspringen und

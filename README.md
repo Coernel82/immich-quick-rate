@@ -177,6 +177,24 @@ only duplicates. The trash button skips that step: the photo goes straight to Im
 - Nothing is deleted for good: Immich empties its trash after its own delay (default 30 days, *Administration → Settings → Trash*).
 - The button appears only if a signed-in key has `asset.delete`; it is greyed out for photos of an account whose key lacks it.
 
+### Trash view
+
+Remembering what you threw away ten actions ago does not need `U`: open the filter (`F`), tick **Trash** at the top and apply. The app
+then shows the photos you moved to Immich's trash with Quick Rate, the newest first, and opens at the photo that went there last.
+
+- **Restore** (the wide button, or `R`) takes the photo out of the trash again, back into its folder, where it is unrated or rated as
+  before. Like the trash button it leaves the screen at once and Immich is told in the background. Restoring needs `asset.delete`, too.
+- The other filters rest while the trash view is on (they are dimmed in the panel and keep their values); rating, heart, trash,
+  compare mode and undo are off. `Space` / Skip and the arrow keys browse, `O` lists the folders that have photos in the trash. Switch
+  the view off with the chip's ×, in the filter, or with the button in the notice when the trash is empty.
+- The list is **read from the protocol** (`ratings.csv`), not asked from Immich: Immich has no list of its trash that works across
+  versions. So the view shows exactly the photos *this app* moved to the trash, per signed-in account, and nothing you deleted in Immich
+  itself. A photo that was restored or rated afterwards (also in Immich's own web app, when it comes back and you rate it here) leaves
+  the list.
+- If Immich has emptied its trash meanwhile (default after 30 days), the photo is gone for good: restoring it says so and takes it off the
+  list. Until then its picture may be missing in the view.
+- It is the protocol, so it only knows photos trashed since the trash button exists (version 1.5.0); there is nothing older to list.
+
 **Stars from** (menu, remembered in the browser) hides the rating buttons below the chosen number, so a slip cannot rate a photo with a
 value that only meant "delete": from 2 hides 1 star, from 3 hides 1 and 2 stars, from 1 shows all five. Their keys are ignored with a hint.
 
@@ -199,6 +217,7 @@ without applying; **Apply** applies (and reloads the matches from Immich if noth
 | Albums | several (in any of them) | Immich search (`albumIds`) |
 | Tags | several (all of them) | Immich search (`tagIds`) |
 | Favorites | only favorites | Immich search (`isFavorite`) |
+| Trash | show the trash view instead of the photos to rate (see [Trash view](#trash-view)); the other criteria rest | the app's protocol, no Immich search |
 | File name | contains ... (case-insensitive) | Immich search (`originalFileName` like) |
 | Exclude folders | any number of rules, added as chips and removed with their ×: a term (`Rebecca`) or a pattern with `*` (any characters) and `?` (one character), e.g. `*/WhatsApp/*`; matched case-insensitively anywhere in the folder path | done by the app (no Immich search needed, works on every Immich version); the rules are **saved per Immich user** (the one who signed in) in `excludes.json` in the data directory and survive signing out; "Reset all" keeps them |
 
@@ -262,6 +281,7 @@ Ratings are saved like in the normal view, with the photo's own owner key and fo
 | `0` | remove the rating (stay on the photo) |
 | `H` | favorite on / off (Immich's heart) |
 | `Del` or `X` | move the photo to Immich's trash (needs `asset.delete`; `U` takes it back out) |
+| `R` | trash view: restore the photo (needs `asset.delete`) |
 | `←` `→`, swipe | browse without rating |
 | `Space` | skip: next unrated photo without rating (like the Skip button; not while typing in a field or with a panel / dialog open) |
 | `K` | play / pause the video |

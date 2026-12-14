@@ -243,6 +243,18 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .ib.sq.trash:disabled,.ib.sq.trash.off{opacity:.4;cursor:not-allowed;background:transparent}
 .ib.sq.trash.off:hover{background:transparent;border-color:var(--border)}
 
+/* trash view (special filter): only restoring is possible, so the rating buttons give way to one wide button */
+.restore{flex:3 1 0;display:flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;background:var(--accent);border:1px solid var(--accent);border-radius:var(--r-md);color:var(--accent-ink);font-weight:600}
+.restore:hover{filter:brightness(1.08)}
+.restore .ico{width:22px;height:22px}
+.restore:disabled,.restore.off{opacity:.4;cursor:not-allowed;filter:none}
+.intrash #stars .star,.intrash #btnFav,.intrash #btnClear,.intrash #btnUndo,.intrash #btnTrash,.intrash #btnCompare{display:none}
+#fsTrash{border:0;border-bottom:1px solid var(--border);margin:0;padding:var(--s3) 0;min-width:0}
+#fsTrash legend{padding:0 0 6px;color:var(--muted);font-size:var(--fs-sm);font-weight:500}
+#fsTrash .check{margin-top:0}
+#fsTrash .note2{margin:var(--s2) 0 0}
+#filterBody.trash-on .sec{opacity:.45;pointer-events:none}
+
 /* ---- toast */
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,6px);background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);
   padding:9px 18px;border-radius:var(--r-md);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;z-index:60;text-align:center;box-shadow:var(--shadow)}

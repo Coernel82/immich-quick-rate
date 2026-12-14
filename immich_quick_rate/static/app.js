@@ -7,7 +7,7 @@ const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
   i: 0,
   undo: [],            // {id,uid,path,old,new}
-  queue: [],           // pending saves, strictly in order: {id,uid,path,rating,old} (a rating), {op:'trash'|'fav',id,uid,path[,favorite,old]}
+  queue: [],           // pending saves, strictly in order: {id,uid,path,rating,old} (a rating), {op:'trash'|'restore'|'fav',id,uid,path[,favorite,old]}
   error: null,         // {text, code}
   locked: false,       // folder switch running: ignore keys
   progress: {today: null, rated: null, total: null},
@@ -130,7 +130,8 @@ function statusOk(status, r) {
   if (r == null) return false;
   return ratedSet(status).includes(r < 0 ? 'rejected' : String(r));
 }
-const isTarget = x => !!x && x.m !== false && statusOk(S.filters ? S.filters.status : 'unrated', x.rating);
+const inTrash = () => !!(S.filters && S.filters.trash);          // the trash view (special filter): every photo listed is a target
+const isTarget = x => !!x && x.m !== false && (inTrash() || statusOk(S.filters ? S.filters.status : 'unrated', x.rating));
 const filterActive = () => !!S.filters && JSON.stringify(S.filters) !== JSON.stringify(S.defaults);
 const ratingText = r => r == null ? t('unrated') : t('stars_n', {n: r});
 
@@ -145,8 +146,10 @@ function render() {
   const imgs = f.images, c = imgs[S.i];
   $('path').innerHTML = pathHtml(f.display); $('path').title = f.display;
   const todo = imgs.filter(isTarget).length;
+  document.body.classList.toggle('intrash', inTrash());
   let pos;
-  if (!imgs.length) pos = esc(t('folder_empty'));
+  if (!imgs.length) pos = esc(t(inTrash() ? 'nomatch_trash' : 'folder_empty'));
+  else if (inTrash()) pos = t('pos_trash', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>'});
   else if (!filterActive()) pos = t('pos', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>', state: esc(todo ? t('open_n', {n: todo}) : t('all_rated'))});
   else pos = t('pos_f', {i: '<b>' + (S.i + 1) + '</b>', n: '<b>' + imgs.length + '</b>', k: '<b>' + imgs.filter(x => x.m).length + '</b>',
                          state: esc(todo ? t('state_hits', {n: todo}) : t('state_none'))}) + (c && !c.m ? ' · <b>' + esc(t('not_a_match')) + '</b>' : '');
@@ -169,7 +172,7 @@ function render() {
       stopVideo();
     }
     $('dname').textContent = c.name; $('dname').title = c.name; $('dname').classList.toggle('fav', !!c.fav);
-    $('ddate').textContent = dateText(c.date) + (c.size ? ' · ' + fmtSize(c.size) : '');
+    $('ddate').textContent = c.trash ? t('trashed_at', {when: dateText(c.date)}) : dateText(c.date) + (c.size ? ' · ' + fmtSize(c.size) : '');
     $('vbadge').textContent = c.video ? '▶ ' + t('video_badge') + (c.dur != null ? ' ' + fmtDur(c.dur) : '') : '';
     $('frame').classList.toggle('dim', c.m === false);
     const b = $('badge');
@@ -331,7 +334,10 @@ function renderProgress() {
   if (!known) return;
   $('progToday').innerHTML = t('today_n', {n: '<b>' + num(p.today) + '</b>'});
   let sentence, pct = null;
-  if (p.mode === 'filtered' && p.total == null) {
+  if (p.mode === 'trash') {
+    $('progNums').innerHTML = t('prog_trash', {n: '<b>' + num(p.matching) + '</b>'});
+    sentence = t('progress_trash', {today: num(p.today), n: num(p.matching)});
+  } else if (p.mode === 'filtered' && p.total == null) {
     $('progNums').innerHTML = t('prog_hits', {n: '<b>' + num(p.matching) + '</b>'});
     sentence = t('progress_fn', {today: num(p.today), n: num(p.matching)});
   } else {
@@ -368,15 +374,16 @@ function lookAhead() {
 
 // ---------------------------------------------------------------- loading
 // What Immich does not know yet (the queue) beats what it answers: ratings, hearts, and photos on their way to the trash
-const queuedTrash = id => S.queue.some(q => q.op === 'trash' && q.id === id);
+const leaving = q => q.op === 'trash' || q.op === 'restore';      // photos on their way into / out of the trash: not in the list they are shown from
+const queuedLeaving = id => S.queue.some(q => leaving(q) && q.id === id);
 function overlayItem(x, q) {
   if (q.op === 'fav') { if (q.favorite) x.fav = true; else delete x.fav; }
   else if (!q.op) x.rating = q.rating;
 }
 function overlayQueue(f) {
   for (const q of S.queue) if (q.path === f.path) { const x = f.images.find(b => b.id === q.id); if (x) overlayItem(x, q); }
-  if (S.queue.some(q => q.op === 'trash')) {
-    f.images = f.images.filter(b => !queuedTrash(b.id));
+  if (S.queue.some(leaving)) {
+    f.images = f.images.filter(b => !queuedLeaving(b.id));
     if (f.first_open != null) { const k = f.images.findIndex(isTarget); f.first_open = k >= 0 ? k : null; }
   }
 }
@@ -410,13 +417,13 @@ async function nextFolder(from, inclusive, notify) {
     else a = await findNext(from, inclusive);
     // The look-ahead was asked before the last ratings: it may name a folder that has nothing left now (e.g. this very folder). Ask again.
     if (early && !a.done && a.path === from) a = await findNext(from, inclusive);
-    if (a.done) { S.noneLeft = true; await reloadCurrent(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+    if (a.done) { S.noneLeft = true; await reloadCurrent(); toast(inTrash() ? t('trash_empty') : filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
     S.noneLeft = false;
     if (notify) toast(t('folder_done', {name: a.display}), false, 2600);
     await loadFolder(a.path, 'open');
     if (early && !S.folder.images.some(isTarget)) {          // still stale (rated elsewhere meanwhile): ask once more, fresh
       a = await findNext(S.folder.path, true);
-      if (a.done) { S.noneLeft = true; render(); toast(filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
+      if (a.done) { S.noneLeft = true; render(); toast(inTrash() ? t('trash_empty') : filterActive() ? t('f_nothing_left') : t('all_done'), false, 6000); return; }
       if (a.path !== S.folder.path) await loadFolder(a.path, 'open');
     }
   } catch (e) { fatal(t('folder_load_failed', {msg: e.message}), () => nextFolder(from, inclusive, notify)); }
@@ -430,6 +437,7 @@ function nomatchNotice(todo) {
   const show = filterActive() && !todo;
   $('nomatch').hidden = !show;
   if (!show) return;
+  if (inTrash()) { $('nomatchText').textContent = t('nomatch_trash'); $('btnNomatch').textContent = t('nomatch_trash_leave'); return; }
   $('nomatchText').textContent = S.noneLeft ? t('nomatch_none') : t('nomatch_here');
   $('btnNomatch').textContent = S.noneLeft ? t('nomatch_filter') : t('nomatch_next');
 }
@@ -477,6 +485,7 @@ async function toNextOpen(notify) {
 function rate(n) {            // n = 1..5 or null
   const c = cur();
   if (!c || S.locked) return;
+  if (inTrash()) { toast(t('trash_view_only'), true, 3500); return; }
   if (n != null && n < S.minStar) { toast(t('star_hidden', {n}), true, 2500); return; }
   if (S.cmp.view) { cmpRate(n); return; }
   const old = c.rating;
@@ -518,6 +527,7 @@ function apply(c, n, old) {
 }
 async function undo() {
   if (S.locked) return;
+  if (inTrash()) { toast(t('trash_view_only'), true, 3500); return; }
   const u = S.undo.pop();
   if (!u) { toast(t('nothing_to_undo')); return; }
   const user = u.uid && S.users.find(x => x.id === u.uid);
@@ -554,6 +564,9 @@ function trashButton() {
   b.setAttribute('aria-disabled', String(off));
   const tip = off ? trashOffText() : t('trash_tip');
   b.title = tip; b.setAttribute('aria-label', tip);
+  const r = $('btnRestore');                          // in the trash view the same right (asset.delete) is needed to take a photo out again
+  r.hidden = !inTrash(); r.disabled = !cur();
+  r.classList.toggle('off', inTrash() && !!x && !canTrash(x));
 }
 function forget(id) {                    // a photo went to the trash: take it out of the folder, its neighbours and the compare groups
   const f = S.folder, m = S.cmp;
@@ -572,6 +585,7 @@ function forget(id) {                    // a photo went to the trash: take it o
 }
 async function trash() {
   if (S.locked || !S.folder) return;
+  if (inTrash()) { toast(t('trash_view_only'), true, 3500); return; }
   const inCmp = S.cmp.view, x = inCmp ? cmpActive() : cur();
   if (!x) return;
   if (!canTrash(x)) { toast(trashOffText(), true, 5000); return; }
@@ -625,6 +639,22 @@ async function untrash(u) {
   } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
   finally { S.locked = false; }
 }
+// Trash view (special filter): take the photo out of the trash again. Like the trash button it leaves the screen at once and Immich
+// is told in the background (queue). Undo is not offered here: to throw it away again, leave the view and press Del.
+async function restoreCurrent() {
+  if (!inTrash() || S.locked || !S.folder) return;
+  const x = cur();
+  if (!x) return;
+  if (!canTrash(x)) { toast(trashOffText(), true, 5000); return; }          // restoring needs the same right as the trash (asset.delete)
+  enqueue({op: 'restore', id: x.id, uid: x.uid, path: S.folder.path, name: x.name});
+  forget(x.id);
+  toast(t('restore_toast', {name: x.name}), false, 1800);
+  const k = nextOpen(S.i);
+  if (k >= 0) { go(k); return; }                                     // (every photo of the view is a target: only an empty folder gets here)
+  S.locked = true;                                                   // the folder is empty: the next folder is asked only after Immich has the order
+  try { await drain(15000); } finally { S.locked = false; }
+  await nextFolder(S.folder.path, false, true);
+}
 // Favorite (Immich's heart): H or the heart button, on the current photo or the active tile; undo (U) sets it back
 function favButton() {
   const x = S.cmp.view ? cmpActive() : cur(), b = $('btnFav');
@@ -643,6 +673,7 @@ function setFav(x, on, undoing) {
 }
 function toggleFav() {
   if (S.locked || !S.folder) return;
+  if (inTrash()) { toast(t('trash_view_only'), true, 3500); return; }
   const x = S.cmp.view ? cmpActive() : cur();
   if (!x) return;
   setFav({id: x.id, uid: x.uid, path: S.cmp.view ? x.path : S.folder.path, fav: x.fav}, !x.fav, false);
@@ -723,6 +754,7 @@ function cmpMove(dir) {                  // arrow keys / swipe: the active tile 
 function cmpToggle(force) {
   const m = S.cmp, on = force === undefined ? !m.on : !!force;
   if (on === m.on || S.locked) return;
+  if (inTrash() && on) { toast(t('trash_view_only'), true, 3500); return; }
   const x = cmpActive();
   m.on = on; remember(CMP_KEY, on);
   m.ref = null; m.skip = null;            // a new start: the group is built (or taken from the cache) again
@@ -731,7 +763,7 @@ function cmpToggle(force) {
 }
 // Called by render(): show the group for photo c (true), or the normal view (false: mode off, or c is a video)
 function cmpSync(c) {
-  const m = S.cmp, on = m.on && !!c && !c.video;
+  const m = S.cmp, on = m.on && !!c && !c.video && !inTrash();
   if (m.gen !== S.gen) { m.gen = S.gen; m.cache.clear(); m.ref = null; }      // accounts / selection / filters changed: groups may differ now
   $('btnCompare').classList.toggle('on', m.on); $('btnCompare').setAttribute('aria-pressed', String(m.on));
   $('stage').classList.toggle('cmp', on); $('cmp').hidden = !on;
@@ -743,7 +775,7 @@ function cmpSync(c) {
 async function fetchSimilar(c, path) {   // the answer is cached whatever happens to the view (a late answer must never be shown for another photo, see cmpOpen)
   const gen = S.gen;
   const r = await api('/api/similar?id=' + encodeURIComponent(c.id) + '&path=' + encodeURIComponent(path) + (c.uid ? '&u=' + encodeURIComponent(c.uid) : ''));
-  if (S.queue.some(q => q.op === 'trash')) r.images = r.images.filter(x => !queuedTrash(x.id));
+  if (S.queue.some(leaving)) r.images = r.images.filter(x => !queuedLeaving(x.id));
   if (gen === S.gen) {
     const cache = S.cmp.cache;
     cache.delete(r.ref); cache.set(r.ref, r);
@@ -923,6 +955,7 @@ $('btnCompare').classList.toggle('on', S.cmp.on); $('btnCompare').setAttribute('
 let running = false, retryTimer = null, inflight = null;
 function enqueue(q) { S.queue.push(q); remember(QUEUE_KEY, S.queue); syncUpdate(); pump(); }
 function send(q) {
+  if (q.op === 'restore') return post('/api/restore', {id: q.id, uid: q.uid, path: q.path, from_trash: true});
   if (q.op === 'trash') return post('/api/trash', {id: q.id, uid: q.uid, path: q.path});
   if (q.op === 'fav') return post('/api/favorite', {id: q.id, uid: q.uid, path: q.path, favorite: q.favorite});
   return post('/api/rate', {id: q.id, uid: q.uid, path: q.path, rating: q.rating, old: q.old});
@@ -937,12 +970,18 @@ async function pump() {
       try {
         const r = await send(q);
         S.queue.shift(); remember(QUEUE_KEY, S.queue);
-        if (q.op === 'trash') {
+        if (q.op === 'restore') setProgress(r);
+        else if (q.op === 'trash') {
           setProgress(r);
           const u = S.undo.find(z => z.trash && z.id === q.id && !z.uid); if (u && r.uid) u.uid = r.uid;
         } else if (!q.op && r.today != null) { if (r.total != null || r.matching != null) setProgress(r); else S.progress.today = r.today; }
         S.error = null; showBanner(); renderProgress();
       } catch (e) {
+        if (e.code === 'trash_gone') {                   // Immich does not know the photo any more: nothing to repeat, it is off the list
+          S.queue.shift(); remember(QUEUE_KEY, S.queue);
+          S.error = null; showBanner(); toast(e.message, true, 6000);
+          continue;
+        }
         S.error = {text: e.message, code: e.code};
         showBanner();
         if (['offline', 'network', 'immich_502', 'immich_503', 'immich_500'].includes(e.code)) retryTimer = setTimeout(pump, 15000);
@@ -950,6 +989,11 @@ async function pump() {
       }
     }
   } finally { running = false; inflight = null; }
+}
+// Wait until everything is saved (or saving failed / the time is up)
+async function drain(ms) {
+  const end = Date.now() + ms;
+  while (S.queue.length && !S.error && Date.now() < end) await sleep(80);
 }
 // Status icon in the header while something is not saved yet (shown after half a second, so a quick connection shows nothing)
 let syncTimer = null;
@@ -977,6 +1021,8 @@ $('btnDiscard').onclick = () => {
   if (q && q.op === 'trash') {                    // Immich never got it: the photo is still there, show it again
     S.undo = S.undo.filter(z => !(z.trash && z.id === q.id));
     S.cmp.cache.clear(); S.cmp.ref = null; S.ahead = null;
+    loadFolder(q.path, q.id, true).catch(() => {});
+  } else if (q && q.op === 'restore') {            // Immich never got it: the photo is still in the trash, show it again
     loadFolder(q.path, q.id, true).catch(() => {});
   } else if (q && q.op === 'fav') { favEverywhere(q.id, !!q.old); if (S.cmp.view) cmpDraw(); else render(); }
   else if (q && S.folder && S.folder.path === q.path) { const x = S.folder.images.find(b => b.id === q.id); if (x) apply(x, q.old, x.rating); render(); }
@@ -1137,6 +1183,12 @@ async function loadFilters() {
 function chips(f) {
   const d = S.defaults, out = [];
   const add = (label, reset) => out.push({label, reset});
+  if (f.trash) {                                     // the trash view: the other criteria rest, so they show no chips
+    add(t('chip_trash'), c => { c.trash = false; });
+    if (S.users.length > 1 && S.users.some(u => !u.selected))
+      out.push({owner: true, label: t('chip_owner', {names: S.users.filter(u => u.selected).map(u => u.name).join(', ')}), reset: () => {}});
+    return out;
+  }
   if (f.media === 'video') add(t('chip_video'), c => { c.media = d.media; });
   if (f.media === 'both') add(t('chip_both'), c => { c.media = d.media; });
   if (f.status === 'all') add(t('chip_all'), c => { c.status = d.status; });
@@ -1198,6 +1250,7 @@ function busy(on) { $('busyText').textContent = on ? t('f_loading') : ''; $('bus
 async function applyFilters(f, refresh) {
   for (let n = 0; S.locked && n < 600; n++) await sleep(100);
   S.locked = true; busy(true);
+  if (!!f.trash !== inTrash()) await drain(15000);       // switching the trash view: what is still on its way (trash, restore) must be in the protocol first
   let r;
   try { r = await post('/api/filters', {filters: f, refresh: !!refresh}); }
   catch (e) { busy(false); S.locked = false; toast(t('f_failed', {msg: e.message}), true, 5000); return false; }
@@ -1207,7 +1260,7 @@ async function applyFilters(f, refresh) {
   busy(false); closeFilter(); renderFilterState(); S.locked = false;
   refreshProgress();
   if (r.truncated) toast(t('f_truncated'), true, 4000);
-  await nextFolder(S.folder ? S.folder.path : '', true, false);
+  await nextFolder(inTrash() ? '' : S.folder ? S.folder.path : '', true, false);       // the trash view opens at the photo that went there last
   return true;
 }
 
@@ -1230,6 +1283,7 @@ function fillPanel() {
   $('fDateFrom').value = D.date_from; $('fDateTo').value = D.date_to;
   $('fMake').value = D.make; $('fModel').value = D.model; $('fCountry').value = D.country; $('fCity').value = D.city;
   $('fName').value = D.name; $('fFavorite').checked = D.favorite;
+  $('fTrash').checked = !!D.trash; $('filterBody').classList.toggle('trash-on', !!D.trash);
   $('fExclude').value = ''; drawExcludes();
   for (const k of ['people', 'albums', 'tags']) drawPicker(k);
   $('fsOwners').hidden = S.users.length < 2;
@@ -1345,6 +1399,7 @@ function closeStatusMenu() { const dd = $('fStatusDd'); if (dd.open) { dd.open =
   $('fCity').addEventListener('input', () => { D().city = $('fCity').value; });
   $('fName').addEventListener('input', () => { D().name = $('fName').value.trim(); });
   $('fFavorite').addEventListener('change', () => { D().favorite = $('fFavorite').checked; });
+  $('fTrash').addEventListener('change', () => { D().trash = $('fTrash').checked; $('filterBody').classList.toggle('trash-on', D().trash); });
   $('fExcludeAdd').addEventListener('click', addExclude);
   $('fExclude').addEventListener('keydown', e => { if (e.key === 'Enter') { addExclude(); e.preventDefault(); } });
   $('fExcludeList').addEventListener('click', e => {
@@ -1460,7 +1515,8 @@ $('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
 $('btnUndo').onclick = undo;
 $('btnClear').onclick = () => rate(null);
 $('btnTrash').onclick = trash;
-$('btnNomatch').onclick = () => { if (S.noneLeft) openFilter(); else if (!S.locked && S.folder) nextFolder(S.folder.path, false, false); };
+$('btnRestore').onclick = restoreCurrent;
+$('btnNomatch').onclick = () => { if (inTrash()) { if (!S.locked) applyFilters(Object.assign(clone(S.filters), {trash: false})); } else if (S.noneLeft) openFilter(); else if (!S.locked && S.folder) nextFolder(S.folder.path, false, false); };
 $('btnFav').onclick = toggleFav;
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
@@ -1507,6 +1563,7 @@ addEventListener('keydown', e => {
   else if (e.key === '0') { rate(null); e.preventDefault(); }
   else if (e.key === 'Delete' || e.key === 'x' || e.key === 'X') { trash(); e.preventDefault(); }
   else if (e.key === 'h' || e.key === 'H') { toggleFav(); e.preventDefault(); }
+  else if (e.key === 'r' || e.key === 'R') { restoreCurrent(); e.preventDefault(); }
   else if (e.key === ' ') { if (S.folder) toNextOpen(false); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
   else if (e.key === 'ArrowRight') { if (!step(1)) toast(t('end_of_folder')); e.preventDefault(); }

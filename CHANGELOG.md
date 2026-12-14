@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-14
+
+### Added
+- Trash view as a special filter: in the filter panel, tick **Trash** to see the photos you moved to Immich's trash with Quick Rate, the
+  newest first. **Restore** (button or `R`) takes a photo out of the trash again; it leaves the screen at once and Immich is told in the
+  background queue, like the trash button. The other filters rest while the view is on; rating, heart, trash, compare mode and undo are off.
+- The list is read from the protocol (`ratings.csv`): it needs no Immich search (which has no list of the trash that works across versions)
+  and shows exactly the photos this app threw away, not what was deleted in Immich itself. A photo Immich no longer knows (its trash was
+  emptied) is taken off the list when restoring it is tried (new protocol row `gone`, no rating of the day).
+
 ## [1.8.0] - 2026-12-14
 
 ### Added
@@ -208,7 +218,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...v1.7.0
