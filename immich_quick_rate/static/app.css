@@ -98,6 +98,7 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .mitem{display:flex;align-items:center;gap:var(--s3);width:100%;background:none;border:0;border-radius:var(--r-sm);padding:10px 12px;min-height:44px;text-align:left}
 .mitem:hover{background:var(--surface-2)}
 .mitem span{flex:1}
+.mver{margin-top:4px;padding:8px 12px 4px;border-top:1px solid var(--border);text-align:center;font-size:var(--fs-xs);color:var(--muted);user-select:text}
 
 /* ---- banner, chips */
 #banner{flex:none;background:var(--danger-bg);color:var(--text);border-bottom:1px solid var(--danger-line);padding:var(--s2) var(--s4);display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}

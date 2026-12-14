@@ -24,6 +24,14 @@ class LoginTests(unittest.TestCase):
         status, body = self.app.post_json("/api/rate", {"id": "x", "rating": 3}, cookie=False)
         self.assertEqual(status, 401)
 
+    def test_the_menu_shows_the_version(self):
+        from immich_quick_rate import __version__
+        self.app.login()
+        r, raw = self.app.request("GET", "/")
+        self.assertEqual(r.status, 200)
+        self.assertIn(('id="appVersion">Immich Quick Rate v%s<' % __version__).encode(), raw)
+        self.assertNotIn(b"{{", raw)
+
     def test_login_page_and_static_are_public(self):
         r, raw = self.app.request("GET", "/login", cookie=False)
         self.assertEqual(r.status, 200)

@@ -169,6 +169,7 @@ class Handler(BaseHTTPRequestHandler):
                 "demo_keys": list(DEMO_LOGIN_KEYS) if self.cfg.demo else []}
         boot.update(boot_extra or {})
         html = html.replace("{{BASE}}", self.cfg.base_path).replace("{{LANG}}", lang).replace("{{BOOT}}", json_for_html(boot))
+        html = html.replace("{{VERSION}}", __version__)
         html = add_versions(html)
         h = {"Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP}
         h.update(headers or {})
