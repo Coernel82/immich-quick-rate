@@ -217,6 +217,25 @@ class DemoEndpointTests(unittest.TestCase):
         self.assertEqual(body["first_open"], 2)               # images 0 and 1 are rated
         self.assertTrue(all(i["uid"] == ALEX for i in body["images"]))
 
+    def test_favorite_on_and_off_shows_in_the_folder_and_writes_no_protocol_row(self):
+        from urllib.parse import quote
+        path = "/photos/alex/2019/2019-07-xx Beach holiday"
+        _, imgs = self.app.get_json("/api/images?path=" + quote(path, safe=""))
+        img = next(i for i in imgs["images"] if not i.get("fav"))
+        _, before = self.app.get_json("/api/recent")
+        status, r = self.app.post_json("/api/favorite", {"id": img["id"], "uid": img["uid"], "path": path, "favorite": True})
+        self.assertEqual((status, r["favorite"], r["uid"]), (200, True, ALEX))
+        _, imgs = self.app.get_json("/api/images?path=" + quote(path, safe=""))
+        self.assertTrue(next(i for i in imgs["images"] if i["id"] == img["id"]).get("fav"))
+        self.app.post_json("/api/favorite", {"id": img["id"], "uid": img["uid"], "path": path, "favorite": False})
+        _, imgs = self.app.get_json("/api/images?path=" + quote(path, safe=""))
+        self.assertFalse(next(i for i in imgs["images"] if i["id"] == img["id"]).get("fav"))
+        self.assertEqual(self.app.get_json("/api/recent")[1], before)
+        status, r = self.app.post_json("/api/favorite", {"id": img["id"], "uid": img["uid"], "path": path, "favorite": "yes"})
+        self.assertEqual((status, r["code"]), (400, "bad_request"))
+        status, r = self.app.post_json("/api/favorite", {"id": img["id"], "uid": SAM, "path": path, "favorite": True})
+        self.assertEqual(status, 400)                                     # Sam's key cannot touch Alex's photo
+
     def test_rate_undo_progress_and_protocol(self):
         _, before = self.app.get_json("/api/progress")
         _, folders = self.app.get_json("/api/next?from=&incl=1")
@@ -441,6 +460,20 @@ class StaticFileTests(unittest.TestCase):
         self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n")
         r, _ = self.app.request("GET", "/static/favicon.svg", cookie=False)
         self.assertIn("sandbox", r.getheader("Content-Security-Policy") or "")
+
+    def test_manifest_makes_the_app_installable_below_the_base_path(self):
+        for page in ("/rate/login",):
+            r, raw = self.app.request("GET", page, cookie=False)
+            self.assertIn('<link rel="manifest" href="/rate/manifest.webmanifest">', raw.decode("utf-8"))
+            self.assertIn("manifest-src 'self'", r.getheader("Content-Security-Policy"))
+        r, raw = self.app.request("GET", "/rate/manifest.webmanifest", cookie=False)       # public: the browser asks without a session
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/manifest+json"))
+        m = json.loads(raw)
+        self.assertEqual((m["start_url"], m["scope"], m["display"]), ("/rate/", "/rate/", "standalone"))
+        self.assertEqual({i["sizes"] for i in m["icons"]}, {"192x192", "512x512"})
+        for i in m["icons"]:
+            r, png = self.app.request("GET", i["src"], cookie=False)
+            self.assertEqual((r.status, png[:4]), (200, b"\x89PNG"), i["src"])
 
     def test_pages_link_the_icons_below_the_base_path_and_csp_allows_them(self):
         r, raw = self.app.request("GET", "/rate/login", cookie=False)

@@ -289,6 +289,8 @@ class App:
             exif = a.get("exifInfo") or {}
             x = {"id": a["id"], "uid": uid, "name": a.get("originalFileName") or "",
                  "date": (a.get("localDateTime") or "")[:19], "rating": exif.get("rating"), "size": exif.get("fileSizeInByte")}
+            if a.get("isFavorite"):
+                x["fav"] = True       # Immich's favorite (heart)
             ar = aspect_ratio(a, exif)
             if ar:
                 x["ar"] = ar          # shape of the displayed photo: the desktop sizes the photo column with it
@@ -698,6 +700,24 @@ class App:
         out = self.api_progress(ses)
         out.update(ok=True, old=old, new=rating, uid=uid)
         return out
+
+    # --- Favorite (Immich's heart): no protocol row, it is no rating
+    def api_favorite(self, ses, d):
+        aid, path, uid = self._asset_request(ses, d)
+        fav = d.get("favorite")
+        if not isinstance(fav, bool):
+            raise AppError(400, "favorite must be true or false", "bad_request")
+        cached_uid, _image = self._find(ses, aid, path, uid)
+        uid = self._with_owner_key(ses, uid or cached_uid, lambda acct: self.b.set_favorite(acct, aid, fav))
+        with self.lock:
+            e = self.folder_cache.get((uid, path))
+            for b in (e[1] if e else ()):
+                if b["id"] == aid:
+                    if fav:
+                        b["fav"] = True
+                    else:
+                        b.pop("fav", None)
+        return {"ok": True, "uid": uid, "favorite": fav}
 
     # --- Trash: move a photo to Immich's trash (needs the optional right asset.delete) and take it out again on undo
     def _asset_request(self, ses, d):

@@ -153,7 +153,7 @@ function render() {
       img.src = imageUrl(c.id, 'preview', c.uid);
       stopVideo();
     }
-    $('dname').textContent = c.name; $('dname').title = c.name;
+    $('dname').textContent = c.name; $('dname').title = c.name; $('dname').classList.toggle('fav', !!c.fav);
     $('ddate').textContent = dateText(c.date) + (c.size ? ' · ' + fmtSize(c.size) : '');
     $('vbadge').textContent = c.video ? '▶ ' + t('video_badge') + (c.dur != null ? ' ' + fmtDur(c.dur) : '') : '';
     $('frame').classList.toggle('dim', c.m === false);
@@ -165,7 +165,7 @@ function render() {
     $('vbadge').textContent = ''; $('frame').classList.remove('dim');
   }
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!c && c.rating === +k.dataset.r));
-  trashButton();
+  trashButton(); favButton();
   if (!PHONE.matches) applyLayout(arOf(c));
   if (!cmpSync(c)) { sides(); preload(); }          // the group replaces the neighbours and their preloading
   lookAhead();
@@ -474,6 +474,7 @@ async function undo() {
   const user = u.uid && S.users.find(x => x.id === u.uid);
   if (user && !user.selected) { S.undo.push(u); toast(t('undo_other_user', {name: user.name}), true, 3500); return; }
   if (u.trash) { await untrash(u); return; }
+  if (u.fav) { setFav(u, u.old, true); return; }
   if (S.cmp.view && S.cmp.items.some(x => x.id === u.id)) { cmpUndo(u); return; }        // a tile of the shown group: revert it in place
   S.locked = true;
   try {
@@ -561,6 +562,36 @@ async function untrash(u) {
     toast(t('trash_undone', {name: u.name || ''}));
   } catch (e) { S.undo.push(u); toast(t('undo_failed', {msg: e.message}), true); }
   finally { S.locked = false; }
+}
+// Favorite (Immich's heart): H or the heart button, on the current photo or the active tile; undo (U) sets it back
+function favButton() {
+  const x = S.cmp.view ? cmpActive() : cur(), b = $('btnFav');
+  b.classList.toggle('on', !!x && !!x.fav); b.setAttribute('aria-pressed', String(!!x && !!x.fav)); b.disabled = !x;
+}
+function favEverywhere(id, on) {
+  for (const y of cmpEveryCopy()) if (y.id === id) y.fav = on;
+}
+async function setFav(x, on, undoing) {
+  const before = !!x.fav;
+  favEverywhere(x.id, on);
+  if (S.cmp.view) cmpDraw(); else render();
+  try {
+    await post('/api/favorite', {id: x.id, uid: x.uid, path: x.path, favorite: on});
+    toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
+  } catch (e) {
+    favEverywhere(x.id, before);
+    if (S.cmp.view) cmpDraw(); else render();
+    toast(t('fav_failed', {msg: e.message}), true, 4000);
+    if (undoing) S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: x.old});
+    return;
+  }
+  if (!undoing) { S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: before}); if (S.undo.length > 200) S.undo.shift(); }
+}
+function toggleFav() {
+  if (S.locked || !S.folder) return;
+  const x = S.cmp.view ? cmpActive() : cur();
+  if (!x) return;
+  setFav({id: x.id, uid: x.uid, path: S.cmp.view ? x.path : S.folder.path, fav: x.fav}, !x.fav, false);
 }
 function setMinStar(n, save) {
   S.minStar = [1, 2, 3].includes(n) ? n : 1;
@@ -720,6 +751,7 @@ function cmpCaption(x) {
   const m = S.cmp, other = x.path !== S.folder.path;
   return '<span class="l1"><span class="tm">' + esc((x.date || '').slice(11, 19)) + '</span><span class="nm">' + esc(x.name) + '</span></span>' +
     '<span class="l2">' + (x.rating == null ? '<span class="unr">' + esc(t('unrated')) + '</span>' : '<span class="st">' + starsHtml(x.rating) + '</span>') +
+    (x.fav ? '<span class="hf">♥</span>' : '') +
     (other ? '<span class="from">' + esc(lastPart(x.display)) + '</span>' : '') + '</span>';
 }
 function cmpDraw() {
@@ -758,7 +790,7 @@ function cmpDraw() {
   });
   const a = m.items[m.active];
   document.querySelectorAll('.star').forEach(k => k.classList.toggle('active', !!a && a.rating === +k.dataset.r));
-  trashButton();
+  trashButton(); favButton();
   cmpLayout();                                           // (also after switching between phone and desktop)
   if (grid.children[m.active]) grid.children[m.active].scrollIntoView({block: 'nearest', inline: magnetOn() ? 'center' : 'nearest'});
 }
@@ -1345,6 +1377,7 @@ $('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
 $('btnUndo').onclick = undo;
 $('btnClear').onclick = () => rate(null);
 $('btnTrash').onclick = trash;
+$('btnFav').onclick = toggleFav;
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
 document.addEventListener('click', e => {
@@ -1389,6 +1422,7 @@ addEventListener('keydown', e => {
   if (/^[1-5]$/.test(e.key)) { rate(+e.key); e.preventDefault(); }
   else if (e.key === '0') { rate(null); e.preventDefault(); }
   else if (e.key === 'Delete' || e.key === 'x' || e.key === 'X') { trash(); e.preventDefault(); }
+  else if (e.key === 'h' || e.key === 'H') { toggleFav(); e.preventDefault(); }
   else if (e.key === ' ') { if (S.folder) toNextOpen(false); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
   else if (e.key === 'ArrowRight') { if (!step(1)) toast(t('end_of_folder')); e.preventDefault(); }

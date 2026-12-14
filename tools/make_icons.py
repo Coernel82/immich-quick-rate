@@ -4,7 +4,7 @@ colours of the Immich palette (the shape is our own, not a copy of any logo).
 
 Usage:  py -3.12 tools/make_icons.py
 Needs:  pip install playwright && playwright install chromium   (development only; the PNG/ICO files are committed)
-Writes: favicon.svg, favicon-32.png, apple-touch-icon.png, favicon.ico
+Writes: favicon.svg, favicon-32.png, apple-touch-icon.png, icon-192.png, icon-512.png (installed app), favicon.ico
 """
 import base64
 import math
@@ -87,6 +87,8 @@ def main():
 
         write("favicon-32.png", raster(svg, 32, True))
         write("apple-touch-icon.png", raster(touch, 180, False))
+        for size in (192, 512):          # installed app (manifest); the star stays inside the safe zone of a maskable icon
+            write("icon-%d.png" % size, raster(touch, size, False))
         write("favicon.ico", ico([(s, raster(svg, s, True)) for s in (16, 32, 48)]))
         b.close()
     print("icons written to", STATIC)

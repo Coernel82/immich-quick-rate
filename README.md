@@ -50,6 +50,9 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
 - Undo (`U`), remove a rating (`0`), browse (`←` `→` or swipe), skip (`Space`), search for a folder (`O`).
 - **Trash** (button left of the stars, `Del` or `X`): moves the photo to Immich's trash right away, instead of marking it with a low
   rating to delete later. `U` takes it out of the trash again. Optional: needs the right `asset.delete`, see [Trash](#trash).
+- **Favorite** (heart button, `H`): sets Immich's heart on the photo; `U` takes it back.
+- **Install as an app** on a phone or desktop: Chrome / Edge menu *Install app*, Safari *Share → Add to Home Screen*. It opens in its own
+  window without the browser bar. On iPhones the installed app keeps its own cookies, so sign in once more inside it.
 - **Stars from** (menu): hide the low rating buttons, e.g. "from 3" when 1 and 2 stars would only have meant "delete".
 - **Videos** play in the app (`K` or a click; see [Videos](#videos)) and can be rated like photos.
 - **Compare similar photos** (`C`): the photo is shown together with the photos that look like it (near-duplicates, bursts) as a grid,
@@ -140,7 +143,7 @@ The login page shows the same list; the app checks it at sign-in and names missi
 | `user.read` | identify the key's user (GET /users/me) |
 | `folder.read` | list folders and the photos in them (GET /view/folder, /view/folder/unique-paths) |
 | `asset.view` | show thumbnails and previews, play videos (GET /assets/{id}/thumbnail, /assets/{id}/video/playback) |
-| `asset.update` | write the rating (PUT /assets/{id}) |
+| `asset.update` | write the rating and the favorite heart (PUT /assets/{id}) |
 | `asset.statistics` | overall progress numbers (POST /search/statistics) |
 | `stack.read` | hide non-primary stack members (GET /stacks) |
 | `asset.read` | filters and compare mode: search photos (POST /search/metadata, /search/smart) and camera / place suggestions |
@@ -245,6 +248,7 @@ Ratings are saved like in the normal view, with the photo's own owner key and fo
 |---|---|
 | `1` - `5` | rate and jump to the next unrated photo (then the next folder with unrated photos) |
 | `0` | remove the rating (stay on the photo) |
+| `H` | favorite on / off (Immich's heart) |
 | `Del` or `X` | move the photo to Immich's trash (needs `asset.delete`; `U` takes it back out) |
 | `←` `→`, swipe | browse without rating |
 | `Space` | skip: next unrated photo without rating (like the Skip button; not while typing in a field or with a panel / dialog open) |

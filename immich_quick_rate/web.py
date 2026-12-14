@@ -29,12 +29,13 @@ STATIC_TYPES = {
     "login.js": ("text/javascript; charset=utf-8", _TEXT), "theme.js": ("text/javascript; charset=utf-8", _TEXT),
     "favicon.svg": ("image/svg+xml", _ICON), "favicon-32.png": ("image/png", _ICON),
     "apple-touch-icon.png": ("image/png", _ICON), "favicon.ico": ("image/x-icon", _ICON),
+    "icon-192.png": ("image/png", _ICON), "icon-512.png": ("image/png", _ICON),
 }
 LANG_COOKIE = "immich_quick_rate_lang"
 MAX_BODY = 100_000
 STATIC_URL_RE = re.compile(r'(src|href)="([^"]*?)/static/([A-Za-z0-9._-]+)"')
 IMMUTABLE = "public, max-age=31536000, immutable"       # for files requested with the matching ?v=<hash>
-PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; "
+PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; "
             "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 IMAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 RANGE_RE = re.compile(r"bytes=\d*-\d*")      # a single simple range is all a browser's video player asks for
@@ -172,6 +173,17 @@ class Handler(BaseHTTPRequestHandler):
         h.update(headers or {})
         self.send(200, html.encode("utf-8"), "text/html; charset=utf-8", h)
 
+    def manifest(self):
+        """Web app manifest: lets phones and desktop browsers install the app (own window, icon on the home screen). It needs the
+        base path, so it is built here rather than served as a file. No service worker: the app needs Immich anyway."""
+        base = self.cfg.base_path
+        icon = lambda size, purpose: {"src": f"{base}/static/icon-{size}.png?v={file_version(f'icon-{size}.png')}",
+                                      "sizes": f"{size}x{size}", "type": "image/png", "purpose": purpose}
+        m = {"name": "Immich Quick Rate", "short_name": "Quick Rate", "id": base + "/", "start_url": base + "/", "scope": base + "/",
+             "display": "standalone", "background_color": "#0a0a0a", "theme_color": "#0a0a0a",
+             "icons": [icon(192, "any"), icon(512, "any"), icon(192, "maskable"), icon(512, "maskable")]}
+        return self.send(200, json.dumps(m).encode("utf-8"), "application/manifest+json", {"Cache-Control": "no-cache"})
+
     def static_file(self, name, version=None):
         ctype, cache = STATIC_TYPES[name]
         if version and version == file_version(name):
@@ -297,6 +309,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static_file(path[8:], query.get("v"))
             if path == "/favicon.ico":            # browsers ask for it unasked, also on the login page
                 return self.static_file("favicon.ico")
+            if path == "/manifest.webmanifest":   # "install app" / "add to home screen": public, like the icons
+                return self.manifest()
             if path in ("/", "/index.html", "/login") and query.get("lang") in LANGUAGES:
                 return self.redirect((self.cfg.base_path + path) if path != "/" else (self.cfg.base_path or "/"),
                                      {"Set-Cookie": self.make_cookie(LANG_COOKIE, query["lang"], 31536000)})
@@ -367,6 +381,8 @@ class Handler(BaseHTTPRequestHandler):
         elif method == "POST":
             if path == "/api/rate":
                 return self.send_json(200, app.api_rate(ses, body))
+            if path == "/api/favorite":
+                return self.send_json(200, app.api_favorite(ses, body))
             if path == "/api/trash":
                 return self.send_json(200, app.api_trash(ses, body))
             if path == "/api/restore":

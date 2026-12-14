@@ -10,6 +10,10 @@
 <link rel="icon" type="image/svg+xml" href="{{BASE}}/static/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="{{BASE}}/static/favicon-32.png">
 <link rel="apple-touch-icon" href="{{BASE}}/static/apple-touch-icon.png">
+<link rel="manifest" href="{{BASE}}/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quick Rate">
 <script src="{{BASE}}/static/theme.js"></script>
 <link rel="stylesheet" href="{{BASE}}/static/app.css">
 </head>
@@ -32,6 +36,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
   <symbol id="i-search"viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
 </svg>
 <div id="app">
@@ -112,6 +117,7 @@
   <button type="button" class="star" data-r="3"><b>3</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="4"><b>4</b><svg class="ico"><use href="#i-star"/></svg></button>
   <button type="button" class="star" data-r="5"><b>5</b><svg class="ico"><use href="#i-star"/></svg></button>
+  <button type="button" class="ib sq fav" id="btnFav" aria-pressed="false" data-i18n-title="fav_tip" data-i18n-aria="fav_tip"><svg class="ico"><use href="#i-heart"/></svg></button>
   <span class="brk"></span>
   <button type="button" class="skip" id="btnSkip" data-i18n-title="skip_tip"><svg class="ico"><use href="#i-skip"/></svg><span data-i18n="skip"></span></button>
   <button type="button" class="ib sq undo" id="btnUndo" data-i18n-title="undo_tip" data-i18n-aria="undo_tip"><svg class="ico"><use href="#i-undo"/></svg></button>
@@ -133,6 +139,7 @@
     <h3 class="hsec" data-i18n="h_symbols"></h3>
     <dl class="keys syms">
       <dt class="red"><svg class="ico"><use href="#i-trash"/></svg></dt><dd data-i18n="h_trash"></dd>
+      <dt class="pink"><svg class="ico"><use href="#i-heart"/></svg></dt><dd data-i18n="h_fav"></dd>
       <dt><svg class="ico"><use href="#i-skip"/></svg></dt><dd data-i18n="h_skip"></dd>
       <dt><svg class="ico"><use href="#i-undo"/></svg></dt><dd data-i18n="h_undo"></dd>
       <dt><svg class="ico"><use href="#i-clear"/></svg></dt><dd data-i18n="h_clear"></dd>
@@ -149,6 +156,7 @@
       <dt><kbd>1</kbd> &ndash; <kbd>5</kbd></dt><dd data-i18n="k_rate"></dd>
       <dt><kbd>0</kbd></dt><dd data-i18n="k_remove"></dd>
       <dt><kbd>Del</kbd> <kbd>X</kbd></dt><dd data-i18n="k_trash"></dd>
+      <dt><kbd>H</kbd></dt><dd data-i18n="k_fav"></dd>
       <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd data-i18n="k_browse"></dd>
       <dt><kbd>Space</kbd></dt><dd data-i18n="k_skip"></dd>
       <dt><kbd>K</kbd></dt><dd data-i18n="k_video"></dd>

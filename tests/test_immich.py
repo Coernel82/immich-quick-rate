@@ -95,7 +95,9 @@ class FakeImmich(BaseHTTPRequestHandler):
             a = self.assets.get(u.path.rsplit("/", 1)[1])
             if not a or a["owner"] != k["id"]:
                 return self.reply(400, {"message": "Not found or no asset.update access"})
-            a["rating"] = body["rating"]
+            for k_ in ("rating", "isFavorite"):
+                if k_ in body:
+                    a[k_] = body[k_]
             return self.reply(200, {})
         if u.path.endswith("/video/playback"):
             if not need("asset.view"):
@@ -352,6 +354,16 @@ class ImmichTests(unittest.TestCase):
         status, body = app.post_json("/api/accounts", {"key": "tok-sam-key", "narrow": True})
         self.assertEqual((status, body["code"]), (409, "duplicate_account"))
         self.assertEqual(FakeImmich.keys["tok-sam-key"]["perms"], ["all"])               # a duplicate's key is not touched
+
+    def test_favorite_with_the_owners_key(self):
+        app = self.app()
+        app.login("tok-alex-key", also=("tok-sam-key",))
+        FakeImmich.calls.clear()
+        status, r = app.post_json("/api/favorite", {"id": A2, "uid": U2, "path": "/lib/Sam", "favorite": True})
+        self.assertEqual((status, r["favorite"]), (200, True))
+        self.assertEqual([c for c in FakeImmich.calls if c[0] == "PUT"], [("PUT", "/api/assets/" + A2, "tok-sam-key")])
+        self.assertIs(FakeImmich.assets[A2]["isFavorite"], True)
+        self.assertEqual(FakeImmich.assets[A2]["rating"], 3)            # the rating is left alone
 
     # --- Trash (optional right asset.delete)
     def test_trash_with_the_owners_key_and_restore_on_undo(self):
