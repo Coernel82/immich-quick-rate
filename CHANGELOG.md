@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-14
+
+### Changed
+- Compare mode: as soon as everything to do in a group is rated (or the last photo to do went to the trash), the next group comes up
+  by itself, as before 1.6.4. The stop on a photo rated before, with the hint "Everything here is rated", is gone. To correct such a
+  photo, press `U`: it brings the group back with that photo open.
+
 ## [1.7.0] - 2026-12-14
 
 ### Changed
@@ -193,7 +200,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.5...v1.7.0
 [1.6.5]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.4...v1.6.5
 [1.6.4]: https://github.com/Coernel82/immich-quick-rate/compare/v1.6.3...v1.6.4
