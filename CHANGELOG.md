@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-15
+
 ### Fixed
 - Phone and tablet: after a tap, the trash button (and the other buttons of the rating bar) no longer stay tinted pink / highlighted.
   The hover colours now apply only to devices with a real pointer; on touch screens the browser kept `:hover` until the next tap elsewhere.
@@ -253,7 +255,8 @@ First public release.
 - Dockerfile (non-root, health check), Docker Compose example, systemd unit, demo mode (`--demo`) with generated pictures.
 - Unit tests (`unittest`) and an end-to-end test with Playwright that also produces the screenshots.
 
-[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/Coernel82/immich-quick-rate/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/Coernel82/immich-quick-rate/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/Coernel82/immich-quick-rate/compare/v1.9.1...v1.10.0
