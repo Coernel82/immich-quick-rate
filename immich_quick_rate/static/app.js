@@ -1580,7 +1580,7 @@ $('btnFav').onclick = toggleFav;
 $('btnLogout').onclick = async () => { try { await post('/api/logout', {}); } catch (e) { /* ignore */ } location.href = BASE + '/login'; };
 // A mouse click leaves the focus on the button; drop it so that the keyboard shortcuts keep working (keyboard users keep their focus)
 document.addEventListener('click', e => {
-  const b = e.target.closest('#stars button, #top .ib, .tile');
+  const b = e.target.closest('#stars button, #top .ib, .tile, #cmpBar button, #nomatch button');      // (the magnet: Space = skip must not toggle it off again)
   if (b && e.detail > 0 && b.id !== 'btnUsers' && b.id !== 'btnMenu') b.blur();
 });
 document.addEventListener('click', e => {

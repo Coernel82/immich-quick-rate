@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - Phone and tablet: after a tap, the trash button (and the other buttons of the rating bar) no longer stay tinted pink / highlighted.
   The hover colours now apply only to devices with a real pointer; on touch screens the browser kept `:hover` until the next tap elsewhere.
+- Compare mode: the magnet button no longer switches itself off. After a mouse click it kept the keyboard focus, so the next press of
+  `Space` (skip) pressed the button again. It now drops the focus after a click, like the other buttons.
 
 ## [1.11.0] - 2026-12-14
 
