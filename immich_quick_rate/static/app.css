@@ -258,7 +258,7 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 
 /* ---- toast */
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,6px);background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);
-  padding:9px 18px;border-radius:var(--r-md);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;z-index:60;text-align:center;box-shadow:var(--shadow)}
+  padding:9px 18px;border-radius:var(--r-md);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;z-index:210;text-align:center;box-shadow:var(--shadow)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.red{background:var(--danger-bg);border-color:var(--danger-line)}
 #toast.rate{border-color:var(--star)}
@@ -504,7 +504,7 @@ kbd{font:inherit;font-size:var(--fs-xs);background:var(--surface-2);border:1px s
 .owners{display:flex;flex-wrap:wrap;gap:6px 14px}
 
 /* Child lock: a transparent layer over everything; the rest of the page is inert while it is on (see "child lock" in app.js) */
-#kidLock{position:fixed;inset:0;z-index:80;display:none;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#kidLock{position:fixed;inset:0;z-index:200;display:none;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #kidLock.show{display:block}
 #kidLockBtn{position:absolute;top:calc((var(--head-h) - 40px) / 2);right:var(--s4);width:40px;height:40px;border-radius:var(--r-pill);
   display:flex;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--border-strong);color:var(--muted);box-shadow:var(--shadow)}
