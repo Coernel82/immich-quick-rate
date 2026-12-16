@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 const CMP_KEY = 'immich_quick_rate_compare';
 const MAGNET_KEY = 'immich_quick_rate_magnet';
 const FAV_FIVE_KEY = 'immich_quick_rate_fav_five';       // the heart also gives 5 stars (default: on)
+const KID_KEY = 'immich_quick_rate_childlock';          // the child lock is on (survives a reload)
+const KID_FAIL_KEY = 'immich_quick_rate_childlock_fail'; // {n: wrong answers, until: ms timestamp of the end of the pause}
 const MIN_STAR_KEY = 'immich_quick_rate_min_star';     // rating buttons are shown from this number of stars on (1-3)
 const S = {
   folder: null,        // {path, display, images:[{id,uid,name,date,rating}]}
@@ -1568,6 +1570,74 @@ document.addEventListener('click', e => {
   if (mainMenuOpen() && !e.target.closest('.menuwrap')) { e.stopPropagation(); e.preventDefault(); closeMenu(); }
 }, true);
 
+// ---------------------------------------------------------------- child lock
+// Rating and trashing is what a small child can ruin. The lock puts a transparent layer over the page, makes the rest inert (no
+// clicks, no focus, no keys) and ignores the keyboard shortcuts. Unlocking needs a fresh maths problem each time (two digits times
+// one digit): a child under 6 can neither solve it nor copy it by watching, because it is different every time. Every 3 wrong
+// answers start a pause that doubles each round (1, 2, 4, 8 minutes, at most 10), so guessing gets nowhere. The state lives in
+// localStorage; deleting the site data of the browser is the emergency exit. A web page cannot stop a child from closing the tab:
+// for that use the device (iOS Guided Access, Android screen pinning).
+const kid = {on: false, answer: 0, timer: null};
+const KID_PAUSE_MS = 60000, KID_PAUSE_MAX_MS = 600000;
+const kidFail = () => { const f = remember(KID_FAIL_KEY); return f && typeof f.n === 'number' ? f : {n: 0, until: 0}; };
+function kidAsk() {                                    // a new problem: 12..19 x 6..9, answers 72..171
+  const r = new Uint32Array(2); crypto.getRandomValues(r);
+  const a = 12 + r[0] % 8, b = 6 + r[1] % 4;
+  kid.answer = a * b;
+  $('kidQ').textContent = a + ' × ' + b + ' =';
+  $('kidAns').value = '';
+}
+function kidTick() {                                   // pause after wrong answers: block the input and count down
+  const left = kidFail().until - Date.now();
+  const paused = left > 0;
+  $('kidAns').disabled = paused; $('kidOk').disabled = paused;
+  if (paused) {
+    const sec = Math.ceil(left / 1000);
+    $('kidMsg').textContent = t('kid_wait', {time: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')});
+    if (!kid.timer) kid.timer = setInterval(kidTick, 500);
+  } else {
+    if (kid.timer) { clearInterval(kid.timer); kid.timer = null; $('kidMsg').textContent = ''; }
+    if ($('kidGate').classList.contains('show')) $('kidAns').focus();
+  }
+  return paused;
+}
+function kidGate(open) {
+  $('kidGate').classList.toggle('show', open);
+  $('kidMsg').textContent = '';
+  if (open) { kidAsk(); if (!kidTick()) $('kidAns').focus(); }
+  else { if (kid.timer) { clearInterval(kid.timer); kid.timer = null; } if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+}
+function setChildLock(on, save) {
+  kid.on = on;
+  if (on) {
+    closeMenu(); closeUsers(); closeFinder(); closeHelp(); closeAdd(); if (filterOpen()) closeFilter();
+    try { player.pause(); } catch (e) { /* no video */ }
+  }
+  for (const el of document.body.children) if (el !== $('kidLock') && el.tagName !== 'SCRIPT') el.inert = on;
+  $('kidLock').classList.toggle('show', on);
+  kidGate(false);
+  if (save) { if (on) remember(KID_KEY, true); else { try { localStorage.removeItem(KID_KEY); localStorage.removeItem(KID_FAIL_KEY); } catch (e) { /* no storage */ } } }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+$('btnChildLock').onclick = () => setChildLock(true, true);
+$('kidLockBtn').onclick = () => kidGate(true);
+$('kidCancel').onclick = () => kidGate(false);
+$('kidLock').addEventListener('contextmenu', e => e.preventDefault());
+$('kidGate').addEventListener('keydown', e => { if (e.key === 'Escape') { kidGate(false); e.preventDefault(); } });
+$('kidForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (kidTick()) return;
+  const v = $('kidAns').value.trim();
+  if (!/^\d+$/.test(v)) { $('kidAns').value = ''; return; }              // nothing typed: no attempt used up
+  if (+v === kid.answer) { setChildLock(false, true); return; }
+  const f = kidFail(); f.n += 1;
+  if (f.n % 3 === 0) f.until = Date.now() + Math.min(KID_PAUSE_MAX_MS, KID_PAUSE_MS * 2 ** (f.n / 3 - 1));
+  remember(KID_FAIL_KEY, f);
+  kidAsk();
+  if (!kidTick()) { $('kidMsg').textContent = t('kid_wrong'); $('kidAns').focus(); }
+});
+if (remember(KID_KEY) === true) setChildLock(true, false);
+
 // ---------------------------------------------------------------- controls
 document.querySelectorAll('.star').forEach(k => k.addEventListener('click', () => rate(+k.dataset.r)));
 $('btnSkip').onclick = () => { if (!S.locked && S.folder) toNextOpen(false); };
@@ -1598,6 +1668,7 @@ async function jumpTo(x) {
 }
 const typing = el => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 addEventListener('keydown', e => {
+  if (kid.on) return;                                     // child lock: no shortcut works
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const el = e.target;
   if (addOpen()) { if (e.key === 'Escape') { closeAdd(); e.preventDefault(); } return; }              // typing a key must not trigger shortcuts

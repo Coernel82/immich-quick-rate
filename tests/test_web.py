@@ -41,10 +41,13 @@ class LoginTests(unittest.TestCase):
         self.assertIn(b'id="fTrash"', raw)                       # the trash view (filter) and its restore button
         self.assertIn(b'id="btnRestore"', raw)
         self.assertIn(b'data-fav-five="1"', raw)                 # the menu option "heart gives 5 stars"
+        self.assertIn(b'id="btnChildLock"', raw)                 # the child lock: menu item, layer with the maths gate
+        self.assertIn(b'id="kidLock"', raw)
+        self.assertIn(b'id="kidAns"', raw)
         self.assertIn(b'data-i18n="h_restore"', raw)
         from immich_quick_rate.i18n import STRINGS
         for lang, strings in STRINGS.items():
-            for key in ("sync_tip", "sync_failed", "sync_busy", "h_sync", "h_restore", "k_restore", "restore", "err_trash_gone", "f_trash_hint", "fav_five", "fav_five_tip", "opt_on", "opt_off"):
+            for key in ("sync_tip", "sync_failed", "sync_busy", "h_sync", "h_restore", "k_restore", "restore", "err_trash_gone", "f_trash_hint", "fav_five", "fav_five_tip", "opt_on", "opt_off", "kid_lock", "kid_lock_tip", "kid_unlock", "kid_hint", "kid_wrong", "kid_wait"):
                 self.assertIn(key, strings, f"{key} missing in {lang}")
 
     def test_login_page_and_static_are_public(self):

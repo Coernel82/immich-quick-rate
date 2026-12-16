@@ -53,6 +53,12 @@ Source and issues: <https://github.com/Coernel82/immich-quick-rate>.
   rating to delete later. `U` takes it out of the trash again. Optional: needs the right `asset.delete`, see [Trash](#trash).
 - **Favorite** (heart button, `H`): sets Immich's heart on the photo and, by default, also rates it with 5 stars (menu: *Heart gives 5 stars*,
   on or off); `U` takes back both. Removing the heart leaves the stars alone, and 5 stars never set the heart.
+- **Child lock** (menu): locks the screen so that nothing can be rated or trashed. Clicks, taps and keyboard shortcuts do nothing; a lock
+  button appears top right. To unlock, solve a fresh maths problem each time (two digits times one digit, e.g. 14 × 7): a child under 6 can
+  neither solve nor copy it. Every 3 wrong answers start a pause that doubles each round (1, 2, 4, 8 minutes, at most 10). The lock and the
+  pause survive a reload; they live in the browser, so they apply to that browser only, and deleting the site data of the browser is the
+  emergency exit. A web page cannot stop a child from closing the tab or leaving the app: for that use the device (iOS *Guided Access*,
+  Android *screen pinning*).
 - **Install as an app** on a phone or desktop: Chrome / Edge menu *Install app*, Safari *Share → Add to Home Screen*. It opens in its own
   window without the browser bar. On iPhones the installed app keeps its own cookies, so sign in once more inside it.
 - **Stars from** (menu): hide the low rating buttons, e.g. "from 3" when 1 and 2 stars would only have meant "delete".

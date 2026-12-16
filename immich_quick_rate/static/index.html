@@ -39,6 +39,7 @@
   <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
   <symbol id="i-search"viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
 </svg>
 <div id="app">
@@ -94,6 +95,7 @@
           </span></div>
         <button type="button" class="mitem" id="btnHelp"><svg class="ico"><use href="#i-help"/></svg><span data-i18n="help"></span><kbd>?</kbd></button>
         <button type="button" class="mitem" id="btnAddAccount"><svg class="ico"><use href="#i-users"/></svg><span data-i18n="account_add"></span></button>
+        <button type="button" class="mitem" id="btnChildLock" data-i18n-title="kid_lock_tip"><svg class="ico"><use href="#i-lock"/></svg><span data-i18n="kid_lock"></span></button>
         <button type="button" class="mitem" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg><span data-i18n="sign_out"></span></button>
         <div class="mver" id="appVersion">Immich Quick Rate v{{VERSION}}</div>
       </div>
@@ -341,6 +343,21 @@
     <button type="button" class="btn primary" id="fApply" data-i18n="f_apply"></button>
   </div>
 </aside>
+<div id="kidLock">
+  <button type="button" id="kidLockBtn" data-i18n-title="kid_unlock" data-i18n-aria="kid_unlock"><svg class="ico"><use href="#i-lock"/></svg></button>
+  <div id="kidGate" role="dialog" aria-modal="true" aria-labelledby="kidQ">
+    <form id="kidForm" autocomplete="off">
+      <p class="note2 first" data-i18n="kid_hint"></p>
+      <label id="kidQ" for="kidAns"></label>
+      <input id="kidAns" name="kid-answer" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="kidrow">
+        <button type="submit" class="btn primary" id="kidOk" data-i18n="kid_unlock"></button>
+        <button type="button" class="btn" id="kidCancel" data-i18n="close"></button>
+      </div>
+      <p id="kidMsg" class="msg" role="alert"></p>
+    </form>
+  </div>
+</div>
 <div id="busy" role="status"><div class="spin"></div><div id="busyText"></div></div>
 <script type="application/json" id="boot">{{BOOT}}</script>
 <script src="{{BASE}}/static/i18n.js"></script>

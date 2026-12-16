@@ -76,6 +76,11 @@ eigenen Fenster ohne Browserleiste. Auf dem iPhone hat die installierte App eige
 `1`–`5` bewerten und weiter · `0` Bewertung entfernen · `Entf`/`X` in den Papierkorb · `R` Papierkorb-Ansicht: wiederherstellen · `H` Favorit (Herz) an/aus (gibt standardmäßig auch 5 Sterne, Menü: „Herz gibt 5 Sterne“; `U` nimmt beides zurück; umgekehrt setzen 5 Sterne kein Herz) · `←` `→` oder Wischen blättern · **Leertaste überspringen** (wie der Knopf
 „Überspringen“; nicht beim Tippen in einem Feld oder bei offenem Panel/Dialog) · `U`/Rücktaste rückgängig · `O` Ordner suchen ·
 `F` Filter · `C` Ähnliche Fotos vergleichen · `K` Video abspielen/pausieren · `J` `L` Video 10 s zurück/vor · `?` Hilfe (Knöpfe und Tastenkürzel).
+**Kindersicherung** (Menü): sperrt den Bildschirm, damit nichts bewertet oder gelöscht werden kann. Klicks, Tippen und Tastenkürzel bewirken nichts,
+oben rechts erscheint ein Schloss. Zum Entsperren muss man jedes Mal eine neue Rechenaufgabe lösen (zweistellig mal einstellig, z. B. 14 × 7): Ein Kind
+unter 6 kann sie weder lösen noch abgucken. Alle 3 falschen Antworten lösen eine Pause aus, die sich jede Runde verdoppelt (1, 2, 4, 8 Minuten, höchstens 10).
+Sperre und Pause überstehen ein Neuladen; beides liegt im Browser und gilt nur dort, die Website-Daten des Browsers zu löschen ist der Notausgang. Eine Webseite
+kann nicht verhindern, dass ein Kind den Tab schließt oder die App verlässt: Dafür gibt es das Gerät (iOS *Geführter Zugriff*, Android *Bildschirm fixieren*).
 Gespeichert wird im Hintergrund und der Reihe nach (Sterne, Herz, Papierkorb): Der Bildschirm wartet nie auf Immich, das nächste Foto ist sofort dran.
 Solange noch etwas unterwegs ist, erscheinen drehende Pfeile in der Kopfzeile (nach einer halben Sekunde, bei schneller Verbindung also gar nicht; die Zahl sind die offenen
 Änderungen), und der Browser warnt vor dem Schließen oder Neuladen: warten, bis das Symbol weg ist. Ist Immich nicht erreichbar, bietet eine rote Leiste „Erneut versuchen“ oder

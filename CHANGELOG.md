@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Child lock** (menu): a transparent layer locks the screen, the rest of the page becomes inert and the keyboard shortcuts stop, so a small
+  child cannot rate or trash photos. Unlocking needs a fresh maths problem each time (12-19 × 6-9). Every 3 wrong answers start a pause that
+  doubles each round (1, 2, 4, 8 minutes, at most 10). The lock and the pause are kept in the browser and survive a reload. It does not keep a
+  child from closing the tab: use the device's own lock (iOS Guided Access, Android screen pinning) for that.
+
 ## [1.11.1] - 2026-12-15
 
 ### Fixed
