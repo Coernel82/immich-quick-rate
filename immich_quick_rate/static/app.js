@@ -1604,7 +1604,7 @@ function kidTick() {                                   // pause after wrong answ
 function kidGate(open) {
   $('kidGate').classList.toggle('show', open);
   $('kidMsg').textContent = '';
-  if (open) { kidAsk(); if (!kidTick()) $('kidAns').focus(); }
+  if (open) { kidAsk(); if (!kidTick()) $('kidAns').focus(); }  // shown the moment the lock is on
   else { if (kid.timer) { clearInterval(kid.timer); kid.timer = null; } if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
 }
 function setChildLock(on, save) {
@@ -1615,15 +1615,12 @@ function setChildLock(on, save) {
   }
   for (const el of document.body.children) if (el !== $('kidLock') && el.tagName !== 'SCRIPT') el.inert = on;
   $('kidLock').classList.toggle('show', on);
-  kidGate(false);
+  kidGate(on);
   if (save) { if (on) remember(KID_KEY, true); else { try { localStorage.removeItem(KID_KEY); localStorage.removeItem(KID_FAIL_KEY); } catch (e) { /* no storage */ } } }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 $('btnChildLock').onclick = () => setChildLock(true, true);
-$('kidLockBtn').onclick = () => kidGate(true);
-$('kidCancel').onclick = () => kidGate(false);
 $('kidLock').addEventListener('contextmenu', e => e.preventDefault());
-$('kidGate').addEventListener('keydown', e => { if (e.key === 'Escape') { kidGate(false); e.preventDefault(); } });
 $('kidForm').addEventListener('submit', e => {
   e.preventDefault();
   if (kidTick()) return;
