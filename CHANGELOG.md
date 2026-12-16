@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-16
+
 ### Added
 - **Child lock** (menu): a transparent layer locks the screen, the rest of the page becomes inert and the keyboard shortcuts stop, so a small
   child cannot rate or trash photos. Unlocking needs a fresh maths problem each time (12-19 × 6-9). Every 3 wrong answers start a pause that
