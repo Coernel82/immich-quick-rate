@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-16
+
 ### Changed
 - Child lock: the maths problem is shown right away when the lock is switched on (and after a reload) and always stays in front; no extra tap on the lock button is needed any more. The lock layer and toasts sit above every other overlay.
 
