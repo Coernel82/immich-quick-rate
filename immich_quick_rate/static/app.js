@@ -722,6 +722,9 @@ function setFav(x, on, undoing) {
   if (!undoing) { S.undo.push({fav: true, id: x.id, uid: x.uid, path: x.path, old: before, stars}); if (S.undo.length > 200) S.undo.shift(); }
   enqueue({op: 'fav', id: x.id, uid: x.uid, path: x.path, favorite: on, old: before});
   if (five) enqueue({id: x.id, uid: x.uid, path: x.path, rating: 5, old: stars.old});
+  if (on && !undoing && S.favFive) {                                // heart = 5 stars: on to the next photo, like after a rating
+    if (S.cmp.view) { const t5 = cmpActive(); if (t5) cmpAdvance(t5); } else { stopVideo(); toNextOpen(true); }
+  }
   if (five) toast('♥ <span class="stars">★★★★★</span>' + esc(t('fav_on')), false, 1300, true);
   else toast((on ? '♥ ' : '') + t(undoing ? 'undone' : (on ? 'fav_on' : 'fav_off'), {what: t(on ? 'fav_on' : 'fav_off')}), false, 1300);
 }
@@ -777,9 +780,13 @@ function cmpRate(n) {
   enqueue({id: x.id, uid: x.uid, path: x.path, rating: n, old});
   feedback(n);
   if (n == null) { cmpDraw(); return; }                           // removing: stay on the tile
+  cmpAdvance(x);
+}
+function cmpAdvance(x) {               // tile x is done: the next tile that is still to do (wrapping around), else the next photo
+  const m = S.cmp;
   m.done.add(x.id);
   const st = S.filters ? S.filters.status : 'unrated';
-  for (let d = 1; d <= m.items.length; d++) {                      // the next tile that is still to do, wrapping around
+  for (let d = 1; d <= m.items.length; d++) {
     const k = (m.active + d) % m.items.length, y = m.items[k];
     if (!m.done.has(y.id) && statusOk(st, y.rating)) { m.active = k; cmpDraw(); return; }
   }
