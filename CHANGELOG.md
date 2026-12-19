@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-19
+
 ### Fixed
 - Heart = 5 stars: after marking a photo with the heart the app now moves on to the next photo (also in compare mode), like after any rating. Removing the heart or undo stays on the photo.
 
